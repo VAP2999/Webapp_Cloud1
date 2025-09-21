@@ -52,8 +52,8 @@ async def method_not_allowed(request: Request):
     
     return Response(content="",status_code=405,headers=COMMON_HEADERS)
 
-#Catch-all route for any /* paths
-@router.api_route("/{path:path}",methods=["GET","POST","PUT","PATCH","DELETE"])
-async def healthz_bad_request(path: str):
-    """Return 404 for any /healthz/* paths"""
-    return Response(content="",status_code=404,headers=COMMON_HEADERS)
+# #Catch-all route for any /* paths
+# @router.api_route("/{path:path}",methods=["GET","POST","PUT","PATCH","DELETE"])
+# async def healthz_bad_request(path: str):
+#     """Return 404 for any /healthz/* paths"""
+#     return Response(content="",status_code=404,headers=COMMON_HEADERS)
