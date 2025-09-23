@@ -37,10 +37,12 @@ async def health_check(request:Request,db:AsyncSession=Depends(get_db)):
         #Return success response
         return Response(content="",status_code=200,headers=COMMON_HEADERS)
         
-    except SQLAlchemyError:
-        #Database error - return 503
-        await db.rollback()
-        return Response(content="",status_code=503,headers=COMMON_HEADERS)
+    except Exception:  # catch all DB connection + SQLAlchemy issues
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        return Response(content="", status_code=503, headers=COMMON_HEADERS)
 
 @router.post("/healthz")
 @router.put("/healthz")
