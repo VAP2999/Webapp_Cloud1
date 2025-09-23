@@ -95,6 +95,12 @@ async def update_user_info(
             detail="You can only update your own user information"
         )
     
+    if user_update.username != current_user.email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username cannot be changed"
+        )
+    
     #Update all fields
     current_user.first_name=user_update.first_name
     current_user.last_name=user_update.last_name
