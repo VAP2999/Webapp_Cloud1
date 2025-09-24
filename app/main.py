@@ -36,7 +36,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
-#         )
 
 @app.on_event("startup")
 async def startup():

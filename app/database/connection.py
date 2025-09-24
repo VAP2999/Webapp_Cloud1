@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import create_async_engine,AsyncSession,async_sessionmaker
-from app.models.health_check import Base
 from app.config import DATABASE_URL
 from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy import select
 
 
 
