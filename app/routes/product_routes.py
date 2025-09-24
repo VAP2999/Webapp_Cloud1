@@ -131,6 +131,19 @@ async def update_product_patch(
     db: AsyncSession = Depends(get_db)
 ):
     """Update a product (PATCH - partial update)"""
+
+    update_fields = [
+        product_update.name,
+        product_update.description, 
+        product_update.sku,
+        product_update.manufacturer,
+        product_update.quantity
+    ]
+    
+    if all(field is None for field in update_fields):
+        from app.exceptions import ValidationError
+        raise ValidationError("At least one field must be provided for patch update")
+    
     
     # Get product
     result = await safe_db_execute(
