@@ -2,7 +2,7 @@ from pydantic import BaseModel,EmailStr,validator
 from typing import Optional
 from datetime import datetime
 
-# Product Schemas
+
 class ProductCreate(BaseModel):
     name: str
     description: str
