@@ -66,7 +66,7 @@ The application focuses on security and proper API design, with features like pa
 
 5. **Run the application**
    ```bash
-   python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
+    python -m uvicorn app.main:app --reload
    ```
 
 Your API will be available at `http://localhost:8080`
