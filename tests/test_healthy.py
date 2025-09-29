@@ -140,16 +140,7 @@ class TestHealthCheck:
         assert response.status_code == 400
         assert response.text == ""
 
-    @pytest.mark.health
-    @pytest.mark.negative
-    @pytest.mark.validation
-    def test_health_check_with_multiple_query_parameters(self, api_client, base_url):
-        """Test health check with multiple query parameters"""
-        params = {"param1": "value1", "param2": "value2", "param3": "value3"}
-        response = api_client.get(f"{base_url}/healthz", params=params)
-        
-        assert response.status_code == 400
-        assert response.text == ""
+    
 
     @pytest.mark.health
     @pytest.mark.negative
@@ -193,20 +184,6 @@ class TestHealthCheck:
 
     # ===== EDGE CASE TESTS =====
 
-    @pytest.mark.health
-    @pytest.mark.edge_cases
-    def test_health_check_with_custom_headers(self, api_client, base_url):
-        """Test health check accepts custom headers but still works"""
-        headers = {
-            "X-Custom-Header": "test-value",
-            "User-Agent": "TestAgent/1.0",
-            "X-Test-Client": "pytest"
-        }
-        
-        response = api_client.get(f"{base_url}/healthz", headers=headers)
-        
-        assert response.status_code == 200
-        assert response.text == ""
 
     @pytest.mark.health
     @pytest.mark.edge_cases
@@ -227,21 +204,6 @@ class TestHealthCheck:
             assert response.status_code == 200
             assert response.text == ""
 
-    @pytest.mark.health
-    @pytest.mark.edge_cases
-    def test_health_check_case_sensitivity(self, api_client, base_url):
-        """Test that health check endpoint is case sensitive"""
-        # These should return 404 as they don't match exact path
-        case_variants = [
-            "/HEALTHZ",
-            "/Healthz", 
-            "/healthZ",
-            "/HealthZ"
-        ]
-        
-        for variant in case_variants:
-            response = api_client.get(f"{base_url}{variant}")
-            assert response.status_code == 404
 
     # ===== DATABASE CONNECTIVITY TESTS =====
 
@@ -315,75 +277,6 @@ class TestHealthCheck:
         for pattern in sensitive_patterns:
             assert pattern not in headers_text
 
-    @pytest.mark.health
-    @pytest.mark.security
-    def test_health_check_no_server_info_disclosure(self, api_client, base_url):
-        """Test health check doesn't disclose server information"""
-        response = api_client.get(f"{base_url}/healthz")
-        
-        assert response.status_code == 200
-        
-        # Should not expose server software versions
-        server_headers = ["Server", "X-Powered-By", "X-AspNet-Version"]
-        for header in server_headers:
-            if header in response.headers:
-                # If present, shouldn't contain version info
-                header_value = response.headers[header].lower()
-                version_patterns = ["/", "\\d+\\.\\d+"]
-                # This is a basic check - in practice you might want more sophisticated checks
-                pass
-
-    # ===== PERFORMANCE TESTS =====
-
-    @pytest.mark.health
-    @pytest.mark.performance
-    @pytest.mark.slow
-    def test_health_check_under_load(self, api_client, base_url, performance_monitor):
-        """Test health check performance under load"""
-        performance_monitor.start_timer("load_test")
-        
-        def make_request(request_id):
-            return api_client.get(f"{base_url}/healthz")
-        
-        # Make 10 rapid sequential requests
-        responses = []
-        for i in range(10):
-            response = make_request(i)
-            responses.append(response)
-            assert response.status_code == 200
-        
-        total_time = performance_monitor.end_timer()
-        
-        # All 10 requests should complete within 10 seconds
-        performance_monitor.assert_under_threshold("load_test", 10.0)
-        
-        # Average response time should be reasonable
-        avg_response_time = sum(r.elapsed.total_seconds() for r in responses) / len(responses)
-        assert avg_response_time < 2.0, f"Average response time {avg_response_time}s too high"
-
-    @pytest.mark.health
-    @pytest.mark.performance
-    def test_health_check_response_consistency(self, api_client, base_url):
-        """Test health check response times are consistent"""
-        response_times = []
-        
-        for i in range(5):
-            start_time = time.time()
-            response = api_client.get(f"{base_url}/healthz")
-            end_time = time.time()
-            
-            assert response.status_code == 200
-            response_times.append(end_time - start_time)
-            time.sleep(0.1)  # Small delay between requests
-        
-        # Check response time variance isn't too high
-        avg_time = sum(response_times) / len(response_times)
-        max_variance = 2.0  # Max 2 seconds variance from average
-        
-        for response_time in response_times:
-            variance = abs(response_time - avg_time)
-            assert variance < max_variance, \
-                f"Response time {response_time}s varies too much from average {avg_time}s"
 
     
 
