@@ -6,15 +6,17 @@ import string
 from typing import Dict, Any, Tuple
 import time
 import logging
+import psycopg2
 
 # Configure logging for tests
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Test configuration
-BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:8080')
+BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:8000')
 API_TIMEOUT = int(os.getenv('API_TIMEOUT', '10'))
 MAX_RETRIES = int(os.getenv('MAX_RETRIES', '3'))
+TEST_DB_URL = 'postgresql://postgres:@localhost:5432/test_webapp_db'
 
 # API endpoints
 ENDPOINTS = {
@@ -22,6 +24,53 @@ ENDPOINTS = {
     'user': '/v1/user',
     'product': '/v1/product'
 }
+
+# Database cleanup fixture - runs once for entire test session
+@pytest.fixture(scope="session", autouse=True)
+def setup_test_database():
+    """Setup and teardown test database - runs automatically"""
+    logger.info("=" * 60)
+    logger.info("TEST SESSION STARTING - Using test_webapp_db")
+    logger.info("=" * 60)
+    
+    # Before all tests
+    yield
+    
+    # After all tests - cleanup
+    logger.info("=" * 60)
+    logger.info("CLEANING UP TEST DATABASE")
+    logger.info("=" * 60)
+    try:
+        conn = psycopg2.connect(
+            host="localhost",
+            port=5432,
+            database="test_webapp_db",
+            user="postgres",
+            password=""
+        )
+        conn.autocommit = True
+        cursor = conn.cursor()
+        
+        # Truncate all tables in correct order (respecting foreign keys)
+        cursor.execute("TRUNCATE TABLE products CASCADE;")
+        cursor.execute("TRUNCATE TABLE users CASCADE;")
+        cursor.execute("TRUNCATE TABLE health_checks CASCADE;")
+        
+        # Show final counts
+        cursor.execute("SELECT COUNT(*) FROM users")
+        user_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM products")
+        product_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM health_checks")
+        health_count = cursor.fetchone()[0]
+        
+        logger.info(f"Final counts - Users: {user_count}, Products: {product_count}, Health checks: {health_count}")
+        logger.info("Test database cleaned successfully")
+        
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        logger.error(f"Failed to clean test database: {e}")
 
 # Test data generators
 def generate_random_email() -> str:
@@ -101,11 +150,11 @@ def created_user(api_client, base_url, valid_user_data) -> Dict[str, Any]:
     
     user_info = response.json()
     user_info.update({
-        'password': valid_user_data['password']  #Add password for auth
+        'password': valid_user_data['password']  # Add password for auth
     })
     
     yield user_info
-    
+
 @pytest.fixture
 def another_user(api_client, base_url) -> Dict[str, Any]:
     """Create another test user for authorization tests"""
@@ -148,7 +197,7 @@ def created_product(authenticated_client, base_url, valid_product_data, created_
     product_info = response.json()
     yield product_info
     
-    # Cleanup: delete the product
+    # Cleanup: delete the product (best effort)
     try:
         authenticated_client.delete(f"{base_url}{ENDPOINTS['product']}/{product_info['id']}")
     except Exception as e:
@@ -167,7 +216,7 @@ def wait_for_response(func, *args, max_retries=MAX_RETRIES, delay=1, **kwargs):
             logger.warning(f"Attempt {attempt + 1} failed: {e}. Retrying in {delay} seconds...")
             time.sleep(delay)
             delay *= 2
-    
+
 def assert_response_time(response, max_time_seconds=5):
     """Assert that response time is within acceptable limits"""
     response_time = response.elapsed.total_seconds()
@@ -305,7 +354,7 @@ def performance_monitor():
     
     return PerformanceMonitor()
 
-# Database test utilities (for scenarios where DB connection fails)
+# Database test utilities
 
 @pytest.fixture
 def health_check_headers():
