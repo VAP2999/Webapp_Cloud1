@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status,Path
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
@@ -70,7 +70,8 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
 @router.get("/{userId}", response_model=UserResponse)
 @handle_route_exceptions
 async def get_user_info(
-    userId: int,
+    userId: int= Path(..., gt=0, description="User ID must be a positive integer"),
+
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):

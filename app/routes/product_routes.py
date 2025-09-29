@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status,Path
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
@@ -66,7 +66,7 @@ async def create_product(
 @router.get("/{product_id}", response_model=ProductResponse)
 @handle_route_exceptions
 async def get_product(
-    product_id: int,
+    product_id: int= Path(..., gt=0, description="Product ID must be a positive integer"),
     db: AsyncSession = Depends(get_db)  # No authentication required per Swagger
 ):
     """Get a specific product - public endpoint"""
