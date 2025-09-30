@@ -1,4 +1,4 @@
-# Cloud Native Web Application And Testing and CI 
+# Cloud Native Web Application And Testing and CI integration
 
 **Name:** Vanshi Patel  
 **Student ID:** 002057295  
