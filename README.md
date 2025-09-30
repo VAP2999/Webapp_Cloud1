@@ -69,6 +69,16 @@ The application focuses on security and proper API design, with features like pa
     python -m uvicorn app.main:app --reload
    ```
 
+6. **Run Tests**
+   ```bash
+    export TESTING=true
+    python -m uvicorn app.main:app --reload
+    ```
+     ```bash
+    cd ~/webapp_fork
+    pytest tests/ -v
+    ```
+
 Your API will be available at `http://localhost:8080`
 
 ## How to Use the API
