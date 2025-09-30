@@ -16,7 +16,13 @@ logger = logging.getLogger(__name__)
 BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:8000')
 API_TIMEOUT = int(os.getenv('API_TIMEOUT', '10'))
 MAX_RETRIES = int(os.getenv('MAX_RETRIES', '3'))
-TEST_DB_URL = 'postgresql://postgres:@localhost:5432/test_webapp_db'
+
+# Database configuration - handle both local and CI environments
+DB_HOST = os.getenv('DB_HOST', 'localhost')
+DB_PORT = os.getenv('DB_PORT', '5432')
+DB_USER = os.getenv('DB_USER', 'postgres')
+DB_PASSWORD = os.getenv('DB_PASSWORD', '')  # Empty for local, 'postgres' for CI
+DB_NAME = os.getenv('DB_NAME', 'test_webapp_db')
 
 # API endpoints
 ENDPOINTS = {
@@ -30,7 +36,7 @@ ENDPOINTS = {
 def setup_test_database():
     """Setup and teardown test database - runs automatically"""
     logger.info("=" * 60)
-    logger.info("TEST SESSION STARTING - Using test_webapp_db")
+    logger.info("TEST SESSION STARTING")
     logger.info("=" * 60)
     
     # Before all tests
@@ -41,13 +47,23 @@ def setup_test_database():
     logger.info("CLEANING UP TEST DATABASE")
     logger.info("=" * 60)
     try:
-        conn = psycopg2.connect(
-            host="localhost",
-            port=5432,
-            database="test_webapp_db",
-            user="postgres",
-            password=""
-        )
+        # Connect with password if provided (for CI), without if empty (for local)
+        if DB_PASSWORD:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER,
+                password=DB_PASSWORD
+            )
+        else:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER
+            )
+        
         conn.autocommit = True
         cursor = conn.cursor()
         
@@ -70,7 +86,7 @@ def setup_test_database():
         cursor.close()
         conn.close()
     except Exception as e:
-        logger.error(f"Failed to clean test database: {e}")
+        logger.warning(f"Could not clean test database (this is OK in CI): {e}")
 
 # Test data generators
 def generate_random_email() -> str:

@@ -1,43 +1,123 @@
-name: CI - Run Tests
+name: CI - Integration Tests
 
-#  Trigger the workflow
 on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
 
-#  Define the job
 jobs:
   test:
-    name: Run Tests
-    runs-on: ubuntu-latest  #  Latest Ubuntu runner
+    name: Run Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_webapp_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
-      #  Step 1: Checkout code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      #  Step 2: Set up Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'  #  Choose your version (e.g. 3.10, 3.11)
+          python-version: '3.11'
 
-      # Step 3: Install dependencies
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      #  Step 4: Run tests
-      - name: Run tests
+      - name: Verify PostgreSQL connection
+        env:
+          PGPASSWORD: postgres
         run: |
-          pytest --maxfail=1 --disable-warnings -q
+          pg_isready -h localhost -p 5432 -U postgres
+          psql -h localhost -U postgres -d test_webapp_db -c "SELECT version();"
 
-      # Step 5: Upload test results (optional)
-      
-      - name: Upload pytest results
+      - name: Update config for CI
+        run: |
+          # Update config.py to use the CI database URL
+          cat > app/config.py << 'EOF'
+          import os
+          
+          # In CI, always use the provided DATABASE_URL
+          DATABASE_URL = os.getenv(
+              'DATABASE_URL',
+              'postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db'
+          )
+          
+          APP_PORT = int(os.getenv('APP_PORT', '8000'))
+          
+          print(f"Using DATABASE_URL: {DATABASE_URL}")
+          EOF
+
+      - name: Start FastAPI Application
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db
+        run: |
+          echo "Starting FastAPI application..."
+          nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
+          APP_PID=$!
+          echo "APP_PID=$APP_PID" >> $GITHUB_ENV
+          
+          echo "Waiting for application to start..."
+          for i in {1..60}; do
+            if curl -f http://localhost:8000/healthz >/dev/null 2>&1; then
+              echo "Application is ready!"
+              exit 0
+            fi
+            echo "Waiting... ($i/60)"
+            sleep 2
+          done
+          
+          echo "Application failed to start. Checking logs:"
+          cat app.log
+          exit 1
+
+      - name: Run Integration Tests
+        env:
+          API_BASE_URL: http://localhost:8000
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: test_webapp_db
+        run: |
+          pytest tests/ -v --tb=short
+
+      - name: Show Application Logs
+        if: failure()
+        run: |
+          echo "FastAPI Application Logs:"
+          cat app.log || echo "No logs found"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          echo "Stopping application..."
+          kill $APP_PID 2>/dev/null || true
+          pkill -f "uvicorn.*main:app" || true
+
+      - name: Upload Test Results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pytest-results
-          path: .pytest_cache/
+          name: test-results
+          path: |
+            .pytest_cache/
+            app.log
