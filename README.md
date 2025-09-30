@@ -9,7 +9,7 @@
 
 This is a RESTful API built with FastAPI that handles user accounts and product management. Think of it as the backend service for an e-commerce or inventory system - users can create accounts, manage their profiles, and add products they own.
 
-The application focuses on security and proper API design, with features like password encryption, authentication, and comprehensive error handling.
+The application focuses on security and proper API design, with features like password encryption, authentication, and comprehensive error handlling.
 
 ## Key Features
 
