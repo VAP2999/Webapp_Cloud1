@@ -49,9 +49,25 @@ jobs:
           pg_isready -h localhost -p 5432 -U postgres
           psql -h localhost -U postgres -d test_webapp_db -c "SELECT version();"
 
+      - name: Update config for CI
+        run: |
+          # Update config.py to use the CI database URL
+          cat > app/config.py << 'EOF'
+          import os
+          
+          # In CI, always use the provided DATABASE_URL
+          DATABASE_URL = os.getenv(
+              'DATABASE_URL',
+              'postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db'
+          )
+          
+          APP_PORT = int(os.getenv('APP_PORT', '8000'))
+          
+          print(f"Using DATABASE_URL: {DATABASE_URL}")
+          EOF
+
       - name: Start FastAPI Application
         env:
-          TESTING: true
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db
         run: |
           echo "Starting FastAPI application..."
@@ -76,7 +92,11 @@ jobs:
       - name: Run Integration Tests
         env:
           API_BASE_URL: http://localhost:8000
-          TESTING: true
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: test_webapp_db
         run: |
           pytest tests/ -v --tb=short
 
