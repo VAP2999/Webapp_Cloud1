@@ -342,7 +342,7 @@ jobs:
         sudo systemctl status postgresql --no-pager || true
         
         if ! sudo systemctl is-active postgresql > /dev/null 2>&1; then
-          echo "  PostgreSQL is not running, restarting..."
+          echo "⚠️  PostgreSQL is not running, restarting..."
           sudo systemctl start postgresql
         else
           echo "✓ PostgreSQL is running"
