@@ -16,6 +16,6 @@ else:
         'DATABASE_URL',
         'postgresql+asyncpg://patelvanshi:@localhost:5432/healthcheck_db'
     )
-    print("🚀 PRODUCTION MODE: Using healthcheck_db")
+    print(" PRODUCTION MODE: Using healthcheck_db")
 
 APP_PORT = int(os.getenv('APP_PORT', '8000'))
