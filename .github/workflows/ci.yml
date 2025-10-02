@@ -132,7 +132,7 @@ on:
     branches: [ main, develop ]
 
 jobs:
-  # Job 1: Standard tests without database failure tests
+  # Job 1: Standard tests with Docker PostgreSQL
   test-standard:
     name: Standard Tests
     runs-on: ubuntu-latest
@@ -178,6 +178,22 @@ jobs:
           sleep 2
         done
 
+    - name: Find FastAPI app location
+      id: find_app
+      run: |
+        # Try to find the FastAPI app
+        if [ -f "main.py" ]; then
+          echo "APP_MODULE=main:app" >> $GITHUB_OUTPUT
+        elif [ -f "app.py" ]; then
+          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
+        elif [ -f "app/main.py" ]; then
+          echo "APP_MODULE=app.main:app" >> $GITHUB_OUTPUT
+        elif [ -f "src/main.py" ]; then
+          echo "APP_MODULE=src.main:app" >> $GITHUB_OUTPUT
+        else
+          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
+        fi
+
     - name: Start API server
       env:
         DB_HOST: localhost
@@ -186,15 +202,23 @@ jobs:
         DB_USER: patelvanshi
         DB_PASSWORD: testpass
       run: |
-        python -m uvicorn app:app --host 0.0.0.0 --port 8080 &
+        echo "Starting API server with module: ${{ steps.find_app.outputs.APP_MODULE }}"
+        python -m uvicorn ${{ steps.find_app.outputs.APP_MODULE }} --host 0.0.0.0 --port 8080 &
         API_PID=$!
         echo "API_PID=$API_PID" >> $GITHUB_ENV
         
         # Wait for API to be ready
+        echo "Waiting for API to start..."
         for i in {1..30}; do
           if curl -f http://localhost:8080/healthz 2>/dev/null; then
-            echo "API is ready!"
+            echo "✓ API is ready!"
             break
+          fi
+          if [ $i -eq 30 ]; then
+            echo "✗ API failed to start"
+            # Show logs if available
+            ps aux | grep uvicorn || true
+            exit 1
           fi
           sleep 2
         done
@@ -239,9 +263,16 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y postgresql postgresql-contrib
         
-        echo "Starting PostgreSQL..."
-        sudo systemctl start postgresql
-        sudo systemctl status postgresql --no-pager
+        echo "PostgreSQL version:"
+        psql --version
+        
+        echo "Starting PostgreSQL cluster..."
+        # Start the actual PostgreSQL cluster, not just the meta-service
+        sudo systemctl start postgresql@16-main
+        sleep 2
+        
+        echo "Checking PostgreSQL status..."
+        sudo systemctl status postgresql@16-main --no-pager || true
         
         echo "Creating test user and database..."
         sudo -u postgres psql -c "CREATE USER patelvanshi WITH PASSWORD 'testpass';"
@@ -249,12 +280,22 @@ jobs:
         sudo -u postgres psql -c "CREATE DATABASE test_webapp_db OWNER patelvanshi;"
         
         echo "Configuring authentication..."
-        sudo sed -i 's/peer/trust/g' /etc/postgresql/*/main/pg_hba.conf
-        sudo sed -i 's/md5/trust/g' /etc/postgresql/*/main/pg_hba.conf
-        sudo systemctl restart postgresql
+        # Allow trust authentication for local connections
+        sudo sed -i 's/scram-sha-256/trust/g' /etc/postgresql/16/main/pg_hba.conf
+        sudo sed -i 's/peer/trust/g' /etc/postgresql/16/main/pg_hba.conf
+        sudo sed -i 's/md5/trust/g' /etc/postgresql/16/main/pg_hba.conf
+        
+        echo "Restarting PostgreSQL..."
+        sudo systemctl restart postgresql@16-main
+        sleep 2
         
         echo "Verifying connection..."
-        psql -h localhost -U patelvanshi -d test_webapp_db -c "SELECT 1"
+        psql -h localhost -U patelvanshi -d test_webapp_db -c "SELECT 1" || {
+          echo "Connection failed, checking status..."
+          sudo systemctl status postgresql@16-main --no-pager
+          sudo cat /etc/postgresql/16/main/pg_hba.conf
+          exit 1
+        }
         
         echo "✓ PostgreSQL setup complete"
 
@@ -265,11 +306,11 @@ jobs:
         # Create sudoers file with proper permissions
         cat << 'EOF' | sudo tee /etc/sudoers.d/postgresql-testing
         # Allow runner to control PostgreSQL service without password
-        $USER ALL=(ALL) NOPASSWD: /bin/systemctl stop postgresql
-        $USER ALL=(ALL) NOPASSWD: /bin/systemctl start postgresql
-        $USER ALL=(ALL) NOPASSWD: /bin/systemctl restart postgresql
-        $USER ALL=(ALL) NOPASSWD: /bin/systemctl status postgresql
-        $USER ALL=(ALL) NOPASSWD: /bin/systemctl is-active postgresql
+        runner ALL=(ALL) NOPASSWD: /bin/systemctl stop postgresql@16-main
+        runner ALL=(ALL) NOPASSWD: /bin/systemctl start postgresql@16-main
+        runner ALL=(ALL) NOPASSWD: /bin/systemctl restart postgresql@16-main
+        runner ALL=(ALL) NOPASSWD: /bin/systemctl status postgresql@16-main
+        runner ALL=(ALL) NOPASSWD: /bin/systemctl is-active postgresql@16-main
         EOF
         
         # Set proper permissions
@@ -282,13 +323,31 @@ jobs:
         
         # Test sudo access
         echo "Testing sudo access..."
-        sudo systemctl is-active postgresql
+        sudo systemctl is-active postgresql@16-main
         echo "✓ Sudo access verified"
 
     - name: Install Python dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
+
+    - name: Find FastAPI app location
+      id: find_app
+      run: |
+        # Try to find the FastAPI app
+        if [ -f "main.py" ]; then
+          echo "APP_MODULE=main:app" >> $GITHUB_OUTPUT
+        elif [ -f "app.py" ]; then
+          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
+        elif [ -f "app/main.py" ]; then
+          echo "APP_MODULE=app.main:app" >> $GITHUB_OUTPUT
+        elif [ -f "src/main.py" ]; then
+          echo "APP_MODULE=src.main:app" >> $GITHUB_OUTPUT
+        else
+          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
+        fi
+        
+        echo "Using app module: $(cat $GITHUB_OUTPUT | grep APP_MODULE)"
 
     - name: Start API server
       env:
@@ -297,8 +356,8 @@ jobs:
         DB_NAME: test_webapp_db
         DB_USER: patelvanshi
       run: |
-        echo "Starting API server..."
-        python -m uvicorn app:app --host 0.0.0.0 --port 8080 &
+        echo "Starting API server with module: ${{ steps.find_app.outputs.APP_MODULE }}"
+        python -m uvicorn ${{ steps.find_app.outputs.APP_MODULE }} --host 0.0.0.0 --port 8080 > /tmp/uvicorn.log 2>&1 &
         API_PID=$!
         echo "API_PID=$API_PID" >> $GITHUB_ENV
         
@@ -311,11 +370,20 @@ jobs:
           fi
           if [ $i -eq 30 ]; then
             echo "✗ API failed to start within 60 seconds"
+            echo "=== Uvicorn logs ==="
+            cat /tmp/uvicorn.log || true
+            echo "=== Process list ==="
+            ps aux | grep uvicorn || true
             exit 1
           fi
           echo "Waiting... ($i/30)"
           sleep 2
         done
+
+    - name: Update test file for correct PostgreSQL service name
+      run: |
+        # Update the test file to use postgresql@16-main instead of just postgresql
+        sed -i "s/'postgresql'/'postgresql@16-main'/g" tests/test_database_503.py || true
 
     - name: Run database failure tests
       env:
@@ -339,11 +407,11 @@ jobs:
       if: always()
       run: |
         echo "Checking PostgreSQL status after tests..."
-        sudo systemctl status postgresql --no-pager || true
+        sudo systemctl status postgresql@16-main --no-pager || true
         
-        if ! sudo systemctl is-active postgresql > /dev/null 2>&1; then
+        if ! sudo systemctl is-active postgresql@16-main > /dev/null 2>&1; then
           echo "⚠️  PostgreSQL is not running, restarting..."
-          sudo systemctl start postgresql
+          sudo systemctl start postgresql@16-main
         else
           echo "✓ PostgreSQL is running"
         fi
@@ -361,14 +429,23 @@ jobs:
     - name: Collect logs on failure
       if: failure()
       run: |
-        echo "=== PostgreSQL Status ==="
-        sudo systemctl status postgresql --no-pager || true
+        echo "=== Uvicorn logs ==="
+        cat /tmp/uvicorn.log || true
+        
+        echo -e "\n=== PostgreSQL Status ==="
+        sudo systemctl status postgresql@16-main --no-pager || true
         
         echo -e "\n=== PostgreSQL Logs (last 100 lines) ==="
-        sudo journalctl -u postgresql -n 100 --no-pager || true
+        sudo journalctl -u postgresql@16-main -n 100 --no-pager || true
+        
+        echo -e "\n=== PostgreSQL Configuration ==="
+        sudo cat /etc/postgresql/16/main/pg_hba.conf || true
         
         echo -e "\n=== Test Environment ==="
-        env | grep -E '(DB_|CI|GITHUB)' || true
+        env | grep -E '(DB_|CI|GITHUB|API)' || true
+        
+        echo -e "\n=== Python packages ==="
+        pip list || true
 
     - name: Upload test results
       if: always()
@@ -378,5 +455,6 @@ jobs:
         path: |
           pytest-report.html
           logs/
+          /tmp/uvicorn.log
         retention-days: 30
         if-no-files-found: ignore
