@@ -51,6 +51,7 @@ class UserCreate(BaseModel):
         return name
 
 class UserUpdate(BaseModel):
+    username: Optional[EmailStr] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     password: Optional[str] = None

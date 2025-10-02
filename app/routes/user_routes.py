@@ -93,7 +93,7 @@ async def get_user_info(
 @handle_route_exceptions
 async def update_user_info(
     userId: int,
-    user_update: UserCreate,  # PUT requires all fields per Swagger
+    user_update: UserUpdate,  # PUT requires all fields per Swagger
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -102,8 +102,7 @@ async def update_user_info(
     # Check authorization
     await check_resource_ownership(userId, current_user.id, "user information")
     
-    # Validate username cannot be changed
-    if user_update.username != current_user.email:
+    if user_update.username is not None and user_update.username != current_user.email:
         raise ValidationError("Username cannot be changed")
     
     # Update all fields
