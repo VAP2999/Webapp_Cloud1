@@ -1,148 +1,24 @@
-# name: CI - Integration Tests
-
-# on:
-#   pull_request:
-#     branches:
-#       - main
-#   push:
-#     branches:
-#       - main
-
-# jobs:
-#   test:
-#     name: Run Integration Tests
-#     runs-on: ubuntu-latest
-
-#     services:
-#       postgres:
-#         image: postgres:15
-#         env:
-#           POSTGRES_USER: postgres
-#           POSTGRES_PASSWORD: postgres
-#           POSTGRES_DB: test_webapp_db
-#         ports:
-#           - 5432:5432
-#         options: >-
-#           --health-cmd pg_isready
-#           --health-interval 10s
-#           --health-timeout 5s
-#           --health-retries 5
-
-#     steps:
-#       - name: Checkout repository
-#         uses: actions/checkout@v4
-
-#       - name: Set up Python
-#         uses: actions/setup-python@v5
-#         with:
-#           python-version: '3.11'
-
-#       - name: Install dependencies
-#         run: |
-#           python -m pip install --upgrade pip
-#           pip install -r requirements.txt
-
-#       - name: Verify PostgreSQL connection
-#         env:
-#           PGPASSWORD: postgres
-#         run: |
-#           pg_isready -h localhost -p 5432 -U postgres
-#           psql -h localhost -U postgres -d test_webapp_db -c "SELECT version();"
-
-#       - name: Update config for CI
-#         run: |
-#           # Update config.py to use the CI database URL
-#           cat > app/config.py << 'EOF'
-#           import os
-          
-#           # In CI, always use the provided DATABASE_URL
-#           DATABASE_URL = os.getenv(
-#               'DATABASE_URL',
-#               'postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db'
-#           )
-          
-#           APP_PORT = int(os.getenv('APP_PORT', '8000'))
-          
-#           print(f"Using DATABASE_URL: {DATABASE_URL}")
-#           EOF
-
-#       - name: Start FastAPI Application
-#         env:
-#           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db
-#         run: |
-#           echo "Starting FastAPI application..."
-#           nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
-#           APP_PID=$!
-#           echo "APP_PID=$APP_PID" >> $GITHUB_ENV
-          
-#           echo "Waiting for application to start..."
-#           for i in {1..60}; do
-#             if curl -f http://localhost:8000/healthz >/dev/null 2>&1; then
-#               echo "Application is ready!"
-#               exit 0
-#             fi
-#             echo "Waiting... ($i/60)"
-#             sleep 2
-#           done
-          
-#           echo "Application failed to start. Checking logs:"
-#           cat app.log
-#           exit 1
-
-#       - name: Run Integration Tests
-#         env:
-#           API_BASE_URL: http://localhost:8000
-#           DB_HOST: localhost
-#           DB_PORT: 5432
-#           DB_USER: postgres
-#           DB_PASSWORD: postgres
-#           DB_NAME: test_webapp_db
-#         run: |
-#           pytest tests/ -v --tb=short
-
-#       - name: Show Application Logs
-#         if: failure()
-#         run: |
-#           echo "FastAPI Application Logs:"
-#           cat app.log || echo "No logs found"
-
-#       - name: Cleanup
-#         if: always()
-#         run: |
-#           echo "Stopping application..."
-#           kill $APP_PID 2>/dev/null || true
-#           pkill -f "uvicorn.*main:app" || true
-
-#       - name: Upload Test Results
-#         if: always()
-#         uses: actions/upload-artifact@v4
-#         with:
-#           name: test-results
-#           path: |
-#             .pytest_cache/
-#             app.log
-
-
-name: API Tests
+name: CI - Integration Tests
 
 on:
-  push:
-    branches: [ main, develop ]
   pull_request:
-    branches: [ main, develop ]
+    branches:
+      - main
+  push:
+    branches:
+      - main
 
 jobs:
-  # Job 1: Standard tests with Docker PostgreSQL
-  test-standard:
-    name: Standard Tests
+  test:
+    name: Run Integration Tests
     runs-on: ubuntu-latest
-    
+
     services:
       postgres:
-        image: postgres:17
+        image: postgres:15
         env:
-          POSTGRES_USER: patelvanshi
-          POSTGRES_PASSWORD: testpass
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
           POSTGRES_DB: test_webapp_db
         ports:
           - 5432:5432
@@ -153,308 +29,95 @@ jobs:
           --health-retries 5
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-        cache: 'pip'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-    - name: Wait for PostgreSQL
-      run: |
-        for i in {1..30}; do
-          if pg_isready -h localhost -p 5432 -U patelvanshi 2>/dev/null; then
-            echo "PostgreSQL is ready!"
-            break
-          fi
-          echo "Waiting for PostgreSQL... ($i/30)"
-          sleep 2
-        done
+      - name: Verify PostgreSQL connection
+        env:
+          PGPASSWORD: postgres
+        run: |
+          pg_isready -h localhost -p 5432 -U postgres
+          psql -h localhost -U postgres -d test_webapp_db -c "SELECT version();"
 
-    - name: Find FastAPI app location
-      id: find_app
-      run: |
-        # Try to find the FastAPI app
-        if [ -f "main.py" ]; then
-          echo "APP_MODULE=main:app" >> $GITHUB_OUTPUT
-        elif [ -f "app.py" ]; then
-          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
-        elif [ -f "app/main.py" ]; then
-          echo "APP_MODULE=app.main:app" >> $GITHUB_OUTPUT
-        elif [ -f "src/main.py" ]; then
-          echo "APP_MODULE=src.main:app" >> $GITHUB_OUTPUT
-        else
-          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
-        fi
+      - name: Update config for CI
+        run: |
+          # Update config.py to use the CI database URL
+          cat > app/config.py << 'EOF'
+          import os
+          
+          # In CI, always use the provided DATABASE_URL
+          DATABASE_URL = os.getenv(
+              'DATABASE_URL',
+              'postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db'
+          )
+          
+          APP_PORT = int(os.getenv('APP_PORT', '8000'))
+          
+          print(f"Using DATABASE_URL: {DATABASE_URL}")
+          EOF
 
-    - name: Start API server
-      env:
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_NAME: test_webapp_db
-        DB_USER: patelvanshi
-        DB_PASSWORD: testpass
-      run: |
-        echo "Starting API server with module: ${{ steps.find_app.outputs.APP_MODULE }}"
-        python -m uvicorn ${{ steps.find_app.outputs.APP_MODULE }} --host 0.0.0.0 --port 8080 &
-        API_PID=$!
-        echo "API_PID=$API_PID" >> $GITHUB_ENV
-        
-        # Wait for API to be ready
-        echo "Waiting for API to start..."
-        for i in {1..30}; do
-          if curl -f http://localhost:8080/healthz 2>/dev/null; then
-            echo "✓ API is ready!"
-            break
-          fi
-          if [ $i -eq 30 ]; then
-            echo "✗ API failed to start"
-            # Show logs if available
-            ps aux | grep uvicorn || true
-            exit 1
-          fi
-          sleep 2
-        done
-
-    - name: Run standard tests (excluding database failure tests)
-      env:
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_NAME: test_webapp_db
-        DB_USER: patelvanshi
-        DB_PASSWORD: testpass
-        CI: true
-        API_BASE_URL: http://localhost:8080
-      run: |
-        pytest tests/ -v -m "not slow" --tb=short
-
-    - name: Stop API server
-      if: always()
-      run: |
-        if [ ! -z "$API_PID" ]; then
-          kill $API_PID 2>/dev/null || true
-        fi
-
-  # Job 2: Database failure tests with native PostgreSQL
-  test-database-failure:
-    name: Database Failure Tests
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-        cache: 'pip'
-
-    - name: Install and configure PostgreSQL
-      run: |
-        echo "Installing PostgreSQL..."
-        sudo apt-get update
-        sudo apt-get install -y postgresql postgresql-contrib
-        
-        echo "PostgreSQL version:"
-        psql --version
-        
-        echo "Starting PostgreSQL cluster..."
-        # Start the actual PostgreSQL cluster, not just the meta-service
-        sudo systemctl start postgresql@16-main
-        sleep 2
-        
-        echo "Checking PostgreSQL status..."
-        sudo systemctl status postgresql@16-main --no-pager || true
-        
-        echo "Creating test user and database..."
-        sudo -u postgres psql -c "CREATE USER patelvanshi WITH PASSWORD 'testpass';"
-        sudo -u postgres psql -c "ALTER USER patelvanshi WITH SUPERUSER;"
-        sudo -u postgres psql -c "CREATE DATABASE test_webapp_db OWNER patelvanshi;"
-        
-        echo "Configuring authentication..."
-        # Allow trust authentication for local connections
-        sudo sed -i 's/scram-sha-256/trust/g' /etc/postgresql/16/main/pg_hba.conf
-        sudo sed -i 's/peer/trust/g' /etc/postgresql/16/main/pg_hba.conf
-        sudo sed -i 's/md5/trust/g' /etc/postgresql/16/main/pg_hba.conf
-        
-        echo "Restarting PostgreSQL..."
-        sudo systemctl restart postgresql@16-main
-        sleep 2
-        
-        echo "Verifying connection..."
-        psql -h localhost -U patelvanshi -d test_webapp_db -c "SELECT 1" || {
-          echo "Connection failed, checking status..."
-          sudo systemctl status postgresql@16-main --no-pager
-          sudo cat /etc/postgresql/16/main/pg_hba.conf
+      - name: Start FastAPI Application
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db
+        run: |
+          echo "Starting FastAPI application..."
+          nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
+          APP_PID=$!
+          echo "APP_PID=$APP_PID" >> $GITHUB_ENV
+          
+          echo "Waiting for application to start..."
+          for i in {1..60}; do
+            if curl -f http://localhost:8000/healthz >/dev/null 2>&1; then
+              echo "Application is ready!"
+              exit 0
+            fi
+            echo "Waiting... ($i/60)"
+            sleep 2
+          done
+          
+          echo "Application failed to start. Checking logs:"
+          cat app.log
           exit 1
-        }
-        
-        echo "✓ PostgreSQL setup complete"
 
-    - name: Configure passwordless sudo for PostgreSQL
-      run: |
-        echo "Configuring sudo access for systemctl commands..."
-        
-        # Create sudoers file with proper permissions
-        cat << 'EOF' | sudo tee /etc/sudoers.d/postgresql-testing
-        # Allow runner to control PostgreSQL service without password
-        runner ALL=(ALL) NOPASSWD: /bin/systemctl stop postgresql@16-main
-        runner ALL=(ALL) NOPASSWD: /bin/systemctl start postgresql@16-main
-        runner ALL=(ALL) NOPASSWD: /bin/systemctl restart postgresql@16-main
-        runner ALL=(ALL) NOPASSWD: /bin/systemctl status postgresql@16-main
-        runner ALL=(ALL) NOPASSWD: /bin/systemctl is-active postgresql@16-main
-        EOF
-        
-        # Set proper permissions
-        sudo chmod 0440 /etc/sudoers.d/postgresql-testing
-        
-        # Validate sudoers file
-        sudo visudo -c -f /etc/sudoers.d/postgresql-testing
-        
-        echo "✓ Sudo configuration complete"
-        
-        # Test sudo access
-        echo "Testing sudo access..."
-        sudo systemctl is-active postgresql@16-main
-        echo "✓ Sudo access verified"
+      - name: Run Integration Tests
+        env:
+          API_BASE_URL: http://localhost:8000
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: test_webapp_db
+        run: |
+          pytest tests/ -v --tb=short
 
-    - name: Install Python dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
+      - name: Show Application Logs
+        if: failure()
+        run: |
+          echo "FastAPI Application Logs:"
+          cat app.log || echo "No logs found"
 
-    - name: Find FastAPI app location
-      id: find_app
-      run: |
-        # Try to find the FastAPI app
-        if [ -f "main.py" ]; then
-          echo "APP_MODULE=main:app" >> $GITHUB_OUTPUT
-        elif [ -f "app.py" ]; then
-          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
-        elif [ -f "app/main.py" ]; then
-          echo "APP_MODULE=app.main:app" >> $GITHUB_OUTPUT
-        elif [ -f "src/main.py" ]; then
-          echo "APP_MODULE=src.main:app" >> $GITHUB_OUTPUT
-        else
-          echo "APP_MODULE=app:app" >> $GITHUB_OUTPUT
-        fi
-        
-        echo "Using app module: $(cat $GITHUB_OUTPUT | grep APP_MODULE)"
+      - name: Cleanup
+        if: always()
+        run: |
+          echo "Stopping application..."
+          kill $APP_PID 2>/dev/null || true
+          pkill -f "uvicorn.*main:app" || true
 
-    - name: Start API server
-      env:
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_NAME: test_webapp_db
-        DB_USER: patelvanshi
-      run: |
-        echo "Starting API server with module: ${{ steps.find_app.outputs.APP_MODULE }}"
-        python -m uvicorn ${{ steps.find_app.outputs.APP_MODULE }} --host 0.0.0.0 --port 8080 > /tmp/uvicorn.log 2>&1 &
-        API_PID=$!
-        echo "API_PID=$API_PID" >> $GITHUB_ENV
-        
-        # Wait for API to be ready
-        echo "Waiting for API to start..."
-        for i in {1..30}; do
-          if curl -f http://localhost:8080/healthz 2>/dev/null; then
-            echo "✓ API is ready!"
-            break
-          fi
-          if [ $i -eq 30 ]; then
-            echo "✗ API failed to start within 60 seconds"
-            echo "=== Uvicorn logs ==="
-            cat /tmp/uvicorn.log || true
-            echo "=== Process list ==="
-            ps aux | grep uvicorn || true
-            exit 1
-          fi
-          echo "Waiting... ($i/30)"
-          sleep 2
-        done
-
-    - name: Update test file for correct PostgreSQL service name
-      run: |
-        # Update the test file to use postgresql@16-main instead of just postgresql
-        sed -i "s/'postgresql'/'postgresql@16-main'/g" tests/test_database_503.py || true
-
-    - name: Run database failure tests
-      env:
-        DB_HOST: localhost
-        DB_PORT: 5432
-        DB_NAME: test_webapp_db
-        DB_USER: patelvanshi
-        CI: true
-        GITHUB_ACTIONS: true
-        API_BASE_URL: http://localhost:8080
-      run: |
-        echo "Running database failure tests..."
-        echo "These tests will stop and start PostgreSQL to verify 503 responses"
-        
-        # Run the database failure tests
-        pytest tests/test_database_503.py -v -m "slow" --tb=short -s
-        
-        echo "✓ Database failure tests completed"
-
-    - name: Verify PostgreSQL is running after tests
-      if: always()
-      run: |
-        echo "Checking PostgreSQL status after tests..."
-        sudo systemctl status postgresql@16-main --no-pager || true
-        
-        if ! sudo systemctl is-active postgresql@16-main > /dev/null 2>&1; then
-          echo "⚠️  PostgreSQL is not running, restarting..."
-          sudo systemctl start postgresql@16-main
-        else
-          echo "✓ PostgreSQL is running"
-        fi
-
-    - name: Stop API server
-      if: always()
-      run: |
-        if [ ! -z "$API_PID" ]; then
-          echo "Stopping API server (PID: $API_PID)"
-          kill $API_PID 2>/dev/null || true
-          sleep 2
-          kill -9 $API_PID 2>/dev/null || true
-        fi
-
-    - name: Collect logs on failure
-      if: failure()
-      run: |
-        echo "=== Uvicorn logs ==="
-        cat /tmp/uvicorn.log || true
-        
-        echo -e "\n=== PostgreSQL Status ==="
-        sudo systemctl status postgresql@16-main --no-pager || true
-        
-        echo -e "\n=== PostgreSQL Logs (last 100 lines) ==="
-        sudo journalctl -u postgresql@16-main -n 100 --no-pager || true
-        
-        echo -e "\n=== PostgreSQL Configuration ==="
-        sudo cat /etc/postgresql/16/main/pg_hba.conf || true
-        
-        echo -e "\n=== Test Environment ==="
-        env | grep -E '(DB_|CI|GITHUB|API)' || true
-        
-        echo -e "\n=== Python packages ==="
-        pip list || true
-
-    - name: Upload test results
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: database-failure-test-results
-        path: |
-          pytest-report.html
-          logs/
-          /tmp/uvicorn.log
-        retention-days: 30
-        if-no-files-found: ignore
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            .pytest_cache/
+            app.log
