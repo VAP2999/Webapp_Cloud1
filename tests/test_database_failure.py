@@ -3,6 +3,12 @@ import subprocess
 import time
 import psycopg2
 from conftest import logger
+import os
+
+
+# Detect CI environment
+IS_CI = os.getenv('CI') == 'true' or os.getenv('GITHUB_ACTIONS') == 'true'
+@pytest.mark.skipif(IS_CI, reason="Database failure tests require brew (macOS only) - for local manual testing")
 
 class TestDatabaseFailureHandling:
     """
