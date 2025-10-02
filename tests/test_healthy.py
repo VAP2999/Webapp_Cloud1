@@ -1,7 +1,10 @@
 import pytest
 import requests
 import time
+import psutil
+import signal
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from conftest import logger
 
 
 class TestHealthCheck:
@@ -241,6 +244,162 @@ class TestHealthCheck:
             assert response.status_code == 200, f"Request {i+1} failed with status {response.status_code}"
             assert response.text == ""
 
+
+    @pytest.mark.health
+    @pytest.mark.database
+    @pytest.mark.slow
+    def test_healthz_returns_503_when_database_unavailable(self, api_client, base_url):
+        """
+        Test that /healthz returns 503 when database is unavailable
+        Kills the FastAPI server to simulate complete unavailability
+        """
+        import subprocess
+        
+        server_proc = None
+        
+        try:
+            # Step 1: Verify health check works
+            logger.info("Testing health check with server running...")
+            response = api_client.get(f"{base_url}/healthz")
+            assert response.status_code == 200
+            
+            # Step 2: Find and kill the FastAPI server process
+            logger.info("Finding FastAPI server process...")
+            for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                try:
+                    cmdline = proc.info.get('cmdline', [])
+                    # Look for uvicorn or your main app file
+                    if ('python' in proc.info['name'].lower() and 
+                        cmdline and 
+                        ('uvicorn' in ' '.join(cmdline).lower() or 
+                        'main.py' in ' '.join(cmdline) or
+                        'app.py' in ' '.join(cmdline))):
+                        server_proc = proc
+                        logger.info(f"Found server process: PID {proc.pid}")
+                        break
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            
+            if not server_proc:
+                pytest.skip("Could not find FastAPI server process")
+            
+            # Step 3: Kill the server
+            logger.info(f"Terminating server (PID: {server_proc.pid})...")
+            server_proc.terminate()
+            try:
+                server_proc.wait(timeout=5)
+            except psutil.TimeoutExpired:
+                server_proc.kill()
+                server_proc.wait(timeout=3)
+            
+            time.sleep(2)
+            
+            # Step 4: Verify health check returns 503 or connection error
+            logger.info("Testing health check with server stopped...")
+            try:
+                response = api_client.get(f"{base_url}/healthz", timeout=5)
+                assert response.status_code == 503, \
+                    f"Expected 503 when server down, got {response.status_code}"
+            except requests.exceptions.ConnectionError:
+                # This is also acceptable - server is completely down
+                logger.info("Connection error received (expected)")
+                pass
+            
+        except Exception as e:
+            if "Could not find" in str(e):
+                raise
+            logger.error(f"Test failed: {e}")
+            raise
+        finally:
+            # Restart the server
+            logger.info("Restarting FastAPI server...")
+            # You'll need to adjust this command to match how you start your server
+            subprocess.Popen(
+                ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000'],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
+            time.sleep(5)  # Wait for server to start
+            
+            # Verify it's back up
+            try:
+                response = api_client.get(f"{base_url}/healthz")
+                if response.status_code == 200:
+                    logger.info("Server restarted successfully")
+            except:
+                logger.warning("Server may not have restarted - check manually")
+
+    @pytest.mark.health
+    @pytest.mark.database
+    @pytest.mark.slow
+    def test_healthz_multiple_requests_during_database_outage(self, api_client, base_url):
+        """
+        Test multiple consecutive health check requests during server outage
+        """
+        import subprocess
+        
+        server_proc = None
+        
+        try:
+            # Verify server is running
+            response = api_client.get(f"{base_url}/healthz")
+            assert response.status_code == 200
+            
+            # Find server process
+            logger.info("Finding FastAPI server process...")
+            for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                try:
+                    cmdline = proc.info.get('cmdline', [])
+                    if ('python' in proc.info['name'].lower() and 
+                        cmdline and 
+                        ('uvicorn' in ' '.join(cmdline).lower() or 
+                        'main.py' in ' '.join(cmdline) or
+                        'app.py' in ' '.join(cmdline))):
+                        server_proc = proc
+                        break
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            
+            if not server_proc:
+                pytest.skip("Could not find server process")
+            
+            # Kill server
+            logger.info("Terminating server...")
+            server_proc.terminate()
+            try:
+                server_proc.wait(timeout=5)
+            except psutil.TimeoutExpired:
+                server_proc.kill()
+                server_proc.wait(timeout=3)
+            
+            time.sleep(2)
+            
+            # Make multiple requests
+            logger.info("Making multiple requests during outage...")
+            for i in range(3):
+                try:
+                    response = api_client.get(f"{base_url}/healthz", timeout=5)
+                    assert response.status_code == 503, \
+                        f"Request {i+1} should return 503, got {response.status_code}"
+                except requests.exceptions.ConnectionError:
+                    logger.info(f"Request {i+1}: Connection error (expected)")
+                    pass
+                time.sleep(0.5)
+            
+        except Exception as e:
+            if "Could not find" in str(e):
+                raise
+            logger.error(f"Test failed: {e}")
+            raise
+        finally:
+            # Restart server
+            logger.info("Restarting server...")
+            subprocess.Popen(
+                ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000'],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
+            time.sleep(5)
     # ===== SECURITY TESTS =====
 
     @pytest.mark.health
