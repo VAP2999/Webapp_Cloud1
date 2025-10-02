@@ -20,7 +20,7 @@ MAX_RETRIES = int(os.getenv('MAX_RETRIES', '3'))
 # Database configuration - handle both local and CI environments
 DB_HOST = os.getenv('DB_HOST', 'localhost')
 DB_PORT = os.getenv('DB_PORT', '5432')
-DB_USER = os.getenv('DB_USER', 'postgres')
+DB_USER = os.getenv('DB_USER', 'patelvanshi')
 DB_PASSWORD = os.getenv('DB_PASSWORD', '')  # Empty for local, 'postgres' for CI
 DB_NAME = os.getenv('DB_NAME', 'test_webapp_db')
 
