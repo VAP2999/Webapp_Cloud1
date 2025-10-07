@@ -3,7 +3,6 @@
 # Exit on any error
 set -e
 
-
 # Get the directory where the script is located
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -94,9 +93,24 @@ apt-get install -y unzip
 # Create application directory
 mkdir -p /opt/csye6225
 
-# Unzip application
-echo "Unzipping webapp.zip to /opt/csye6225..."
-unzip -o webapp.zip -d /opt/csye6225/
+# Unzip application to temp directory first
+echo "Unzipping webapp.zip..."
+unzip -o webapp.zip -d /tmp/webapp_temp/
+
+# Check if there's a nested directory and move contents appropriately
+NESTED_DIR=$(find /tmp/webapp_temp -mindepth 1 -maxdepth 1 -type d | head -n 1)
+if [ -n "$NESTED_DIR" ]; then
+    echo "Found nested directory, moving contents..."
+    mv "$NESTED_DIR"/* /opt/csye6225/ 2>/dev/null || true
+    mv "$NESTED_DIR"/.[!.]* /opt/csye6225/ 2>/dev/null || true
+else
+    echo "Moving extracted files..."
+    mv /tmp/webapp_temp/* /opt/csye6225/ 2>/dev/null || true
+    mv /tmp/webapp_temp/.[!.]* /opt/csye6225/ 2>/dev/null || true
+fi
+
+# Clean up temp directory
+rm -rf /tmp/webapp_temp
 
 # Copy .env file to application directory
 echo "Copying .env file..."
@@ -146,7 +160,7 @@ APP_PORT=${APP_PORT:-8080}
 
 # Start the application in the background as csye6225 user
 cd /opt/csye6225
-sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT} > /opt/csye6225/app.log 2>&1 &
+nohup sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT} > /opt/csye6225/app.log 2>&1 &
 
 # Wait a moment for the app to start
 sleep 3
