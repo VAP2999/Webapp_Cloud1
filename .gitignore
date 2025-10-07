@@ -3,6 +3,13 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
 # C extensions
 *.so
 
