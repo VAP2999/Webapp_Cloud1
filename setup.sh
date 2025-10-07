@@ -160,7 +160,7 @@ APP_PORT=${APP_PORT:-8080}
 
 # Start the application in the background as csye6225 user
 cd /opt/csye6225
-nohup sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT} > /opt/csye6225/app.log 2>&1 &
+sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT} > /opt/csye6225/app.log 2>&1 &
 
 # Wait a moment for the app to start
 sleep 3
