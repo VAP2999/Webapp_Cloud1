@@ -44,7 +44,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Database Setup
+### 2. Database 
 
 ```bash
 # Start PostgreSQL (macOS with Homebrew)
