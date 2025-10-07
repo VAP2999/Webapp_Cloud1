@@ -17,9 +17,9 @@ jobs:
       postgres:
         image: postgres:15
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: test_webapp_db
+          POSTGRES_USER: ${{ secrets.DB_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.DB_NAME }}
         ports:
           - 5432:5432
         options: >-
@@ -44,10 +44,10 @@ jobs:
 
       - name: Verify PostgreSQL connection
         env:
-          PGPASSWORD: postgres
+          PGPASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         run: |
-          pg_isready -h localhost -p 5432 -U postgres
-          psql -h localhost -U postgres -d test_webapp_db -c "SELECT version();"
+          pg_isready -h localhost -p 5432 -U ${{ secrets.DB_USER }}
+          psql -h localhost -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -c "SELECT version();"
 
       - name: Update config for CI
         run: |
@@ -56,19 +56,19 @@ jobs:
           import os
           
           # In CI, always use the provided DATABASE_URL
-          DATABASE_URL = os.getenv(
-              'DATABASE_URL',
-              'postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db'
-          )
+          DATABASE_URL = os.getenv('DATABASE_URL')
+          
+          if not DATABASE_URL:
+              raise ValueError("DATABASE_URL environment variable is required")
           
           APP_PORT = int(os.getenv('APP_PORT', '8000'))
           
-          print(f"Using DATABASE_URL: {DATABASE_URL}")
+          print(f"Using database: {DATABASE_URL.split('@')[1] if '@' in DATABASE_URL else 'configured'}")
           EOF
 
       - name: Start FastAPI Application
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/test_webapp_db
+          DATABASE_URL: postgresql+asyncpg://${{ secrets.DB_USER }}:${{ secrets.DB_PASSWORD }}@localhost:5432/${{ secrets.DB_NAME }}
         run: |
           echo "Starting FastAPI application..."
           nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
@@ -94,9 +94,9 @@ jobs:
           API_BASE_URL: http://localhost:8000
           DB_HOST: localhost
           DB_PORT: 5432
-          DB_USER: postgres
-          DB_PASSWORD: postgres
-          DB_NAME: test_webapp_db
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_NAME: ${{ secrets.DB_NAME }}
         run: |
           pytest tests/ -v --tb=short
 
