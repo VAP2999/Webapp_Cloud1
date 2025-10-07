@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+IS_CI = os.getenv('CI', '').lower() == 'true'
+
 # Try to load .env file if python-dotenv is available
 try:
     from dotenv import load_dotenv

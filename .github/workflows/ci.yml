@@ -18,7 +18,7 @@ jobs:
         image: postgres:15
         env:
           POSTGRES_USER: ${{ secrets.DB_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD }}
           POSTGRES_DB: ${{ secrets.DB_NAME }}
         ports:
           - 5432:5432
@@ -44,31 +44,15 @@ jobs:
 
       - name: Verify PostgreSQL connection
         env:
-          PGPASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           pg_isready -h localhost -p 5432 -U ${{ secrets.DB_USER }}
           psql -h localhost -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -c "SELECT version();"
 
-      - name: Update config for CI
-        run: |
-          # Update config.py to use the CI database URL
-          cat > app/config.py << 'EOF'
-          import os
-          
-          # In CI, always use the provided DATABASE_URL
-          DATABASE_URL = os.getenv('DATABASE_URL')
-          
-          if not DATABASE_URL:
-              raise ValueError("DATABASE_URL environment variable is required")
-          
-          APP_PORT = int(os.getenv('APP_PORT', '8000'))
-          
-          print(f"Using database: {DATABASE_URL.split('@')[1] if '@' in DATABASE_URL else 'configured'}")
-          EOF
-
       - name: Start FastAPI Application
         env:
           DATABASE_URL: postgresql+asyncpg://${{ secrets.DB_USER }}:${{ secrets.DB_PASSWORD }}@localhost:5432/${{ secrets.DB_NAME }}
+          APP_PORT: 8000
         run: |
           echo "Starting FastAPI application..."
           nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
@@ -79,24 +63,21 @@ jobs:
           for i in {1..60}; do
             if curl -f http://localhost:8000/healthz >/dev/null 2>&1; then
               echo "Application is ready!"
-              exit 0
+              break
+            fi
+            if [ $i -eq 60 ]; then
+              echo "Application failed to start. Checking logs:"
+              cat app.log
+              exit 1
             fi
             echo "Waiting... ($i/60)"
             sleep 2
           done
-          
-          echo "Application failed to start. Checking logs:"
-          cat app.log
-          exit 1
 
       - name: Run Integration Tests
         env:
           API_BASE_URL: http://localhost:8000
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          DB_NAME: ${{ secrets.DB_NAME }}
+          DATABASE_URL: postgresql+asyncpg://${{ secrets.DB_USER }}:${{ secrets.DB_PASSWORD }}@localhost:5432/${{ secrets.DB_NAME }}
         run: |
           pytest tests/ -v --tb=short
 
