@@ -50,7 +50,7 @@ pip install -r requirements.txt
 # Start PostgreSQL (macOS with Homebrew)
 brew services start postgresql@17
 
-# Create test database (if needed)
+# Create test database
 createdb test_webapp_db
 ```
 
