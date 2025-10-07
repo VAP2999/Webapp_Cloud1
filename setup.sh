@@ -7,23 +7,6 @@ set -e
 set -o pipefail
 
 #=============================================================================
-# Configuration Variables
-#=============================================================================
-DB_NAME="${DB_NAME:-csye6225_db}"
-DB_USER="${DB_USER:-csye6225_user}"
-DB_PASSWORD="${DB_PASSWORD}"  
-APP_DIR="/opt/csye6225"
-APP_USER="csye6225"
-APP_GROUP="csye6225"
-
-# Validate required variables
-if [ -z "$DB_PASSWORD" ]; then
-    log_error "DB_PASSWORD environment variable is required"
-    log_error "Usage: DB_PASSWORD='your_password' ./setup.sh"
-    exit 1
-fi
-
-#=============================================================================
 # Helper Functions
 #=============================================================================
 log_info() {
@@ -44,6 +27,34 @@ check_root() {
         exit 1
     fi
 }
+
+#=============================================================================
+# Configuration Variables
+#=============================================================================
+
+# Load credentials from .env file
+CREDS_FILE="${CREDS_FILE:-./db_credentials.env}"
+
+if [ -f "$CREDS_FILE" ]; then
+    source "$CREDS_FILE"
+    log_info "Loaded credentials from $CREDS_FILE"
+else
+    log_error "Credentials file not found: $CREDS_FILE"
+    log_error "Create $CREDS_FILE with DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, APP_DIR, APP_USER, APP_GROUP, APP_PORT"
+    exit 1
+fi
+
+# Validate all required variables
+REQUIRED_VARS=("DB_NAME" "DB_USER" "DB_PASSWORD" "DB_HOST" "DB_PORT" "APP_DIR" "APP_USER" "APP_GROUP" "APP_PORT")
+
+for var in "${REQUIRED_VARS[@]}"; do
+    if [ -z "${!var}" ]; then
+        log_error "$var is required in $CREDS_FILE"
+        exit 1
+    fi
+done
+
+log_info "All required configuration variables loaded successfully"
 
 #=============================================================================
 # Main Script
@@ -93,7 +104,7 @@ main() {
     sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USER};"
     sudo -u postgres psql -d ${DB_NAME} -c "GRANT ALL ON SCHEMA public TO ${DB_USER};"
     
-    log_info "Database '${DB_NAME}' created successfully"
+    log_info "Database created successfully"
     
     # Step 5: Create Application Linux Group
     log_info "[5/9] Creating application group..."
@@ -149,9 +160,9 @@ main() {
 DB_NAME=${DB_NAME}
 DB_USER=${DB_USER}
 DB_PASSWORD=${DB_PASSWORD}
-DB_HOST=localhost
-DB_PORT=5432
-APP_PORT=8000
+DB_HOST=${DB_HOST}
+DB_PORT=${DB_PORT}
+APP_PORT=${APP_PORT}
 TESTING=false
 EOF
     
@@ -204,7 +215,7 @@ User=${APP_USER}
 Group=${APP_GROUP}
 WorkingDirectory=${APP_DIR}
 EnvironmentFile=${APP_DIR}/.env
-ExecStart=${APP_DIR}/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+ExecStart=${APP_DIR}/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT}
 Restart=on-failure
 RestartSec=5s
 StandardOutput=append:${APP_DIR}/logs/app.log
@@ -228,8 +239,6 @@ EOF
     echo "  Application Directory: ${APP_DIR}"
     echo "  Application User:      ${APP_USER}"
     echo "  Application Group:     ${APP_GROUP}"
-    echo "  Database Name:         ${DB_NAME}"
-    echo "  Database User:         ${DB_USER}"
     echo ""
     echo "To start the application:"
     echo "  systemctl start csye6225"
@@ -240,9 +249,6 @@ EOF
     echo "To view application logs:"
     echo "  journalctl -u csye6225 -f"
     echo "  tail -f ${APP_DIR}/logs/app.log"
-    echo ""
-    echo "To test the database connection:"
-    echo "  sudo -u postgres psql -d ${DB_NAME}"
     echo ""
 }
 
