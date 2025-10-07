@@ -19,13 +19,13 @@ if [ ! -f "webapp.zip" ]; then
     exit 1
 fi
 
-if [ ! -f ".env" ]; then
-    echo "[ERROR] .env file not found in current directory"
+if [ ! -f "db_credentials.env" ]; then
+    echo "[ERROR] db_credentials.env file not found in current directory"
     exit 1
 fi
 
 # Load environment variables from .env
-source .env
+source db_credentials.env
 
 # Validate required variables
 if [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
@@ -113,8 +113,8 @@ fi
 rm -rf /tmp/webapp_temp
 
 # Copy .env file to application directory
-echo "Copying .env file..."
-cp .env /opt/csye6225/
+echo "Copying db_credentials.env as .env file..."
+cp db_credentials.env /opt/csye6225/.env
 
 # Install Python and dependencies
 echo "Installing Python and dependencies..."
@@ -155,39 +155,25 @@ echo "[SUCCESS] File permissions set"
 # Start the Application
 echo "-------Starting the Application-------"
 
-# Get APP_PORT from .env or default to 8080
+# Get APP_PORT from db_credentials.env or default to 8080
 APP_PORT=${APP_PORT:-8080}
 
-# Start the application in the background as csye6225 user
+echo ""
+echo "=============================================="
+echo "    Application Setup Complete!"
+echo "=============================================="
+echo ""
+echo "Details:"
+echo "  - Application Directory: /opt/csye6225"
+echo "  - Application User: csye6225"
+echo "  - Application Group: csye6225"
+echo "  - Database: ${DB_NAME}"
+echo "  - Port: ${APP_PORT}"
+echo ""
+echo "Starting application in foreground mode..."
+echo "Press Ctrl+C to stop the application"
+echo ""
+
+# Start the application in foreground as csye6225 user
 cd /opt/csye6225
-sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT} > /opt/csye6225/app.log 2>&1 &
-
-# Wait a moment for the app to start
-sleep 3
-
-# Check if the app is running
-if pgrep -f "uvicorn app.main:app" > /dev/null; then
-    echo ""
-    echo "=============================================="
-    echo "    Application Setup Complete!"
-    echo "=============================================="
-    echo ""
-    echo "[SUCCESS] Application is running on port ${APP_PORT}"
-    echo ""
-    echo "Details:"
-    echo "  - Application Directory: /opt/csye6225"
-    echo "  - Application User: csye6225"
-    echo "  - Application Group: csye6225"
-    echo "  - Database: ${DB_NAME}"
-    echo "  - Port: ${APP_PORT}"
-    echo ""
-    echo "Verification Commands:"
-    echo "  - Check app status: ps aux | grep uvicorn"
-    echo "  - View logs: tail -f /opt/csye6225/app.log"
-    echo "  - Test health: curl http://localhost:${APP_PORT}/healthz"
-    echo "  - Check user: id csye6225"
-    echo ""
-else
-    echo "[ERROR] Application failed to start. Check logs: cat /opt/csye6225/app.log"
-    exit 1
-fi
+sudo -u csye6225 ./venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT}
