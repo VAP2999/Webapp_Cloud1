@@ -1,4 +1,4 @@
-# Cloud Native Web Application - Assignment 3
+# Cloud Native Web Application - Assignment 4
 
 **Name:** Vanshi Patel  
 **Student ID:** 002057295  
@@ -7,14 +7,31 @@
 
 ## Overview
 
-This is a RESTful API built with FastAPI for user and product management. The application includes comprehensive integration tests and continuous integration via GitHub Actions to ensure code quality and reliability.
+This is a RESTful API built with FastAPI for user and product management. The application includes comprehensive integration tests, continuous integration via GitHub Actions, and automated deployment with shell scripting.
 
-## What's New in Assignment 3
+## What's New in Assignment 4
 
-- **Comprehensive Integration Tests**: Full test coverage for all API endpoints
-- **CI/CD Pipeline**: Automated testing with GitHub Actions on every pull request
-- **Branch Protection**: Enforced quality gates before merging to main
-- **Health Check Improvements**: Enhanced database connectivity monitoring
+- **Automated Deployment Script**: Shell script (`setup.sh`) for one-command server setup
+- **Secure Credential Management**: Environment-based configuration with `db_credentials.env`
+- **Systemd Service Integration**: Application runs as a system service with auto-restart
+- **Production-Ready Setup**: Dedicated user accounts, proper permissions, and logging
+
+## Previous Features
+
+**Assignment 3:**
+- Comprehensive integration tests with Pytest
+- CI/CD pipeline with GitHub Actions
+- Branch protection and quality gates
+
+**Assignment 2:**
+- Product management API
+- Authentication and authorization
+- Owner-based permissions
+
+**Assignment 1:**
+- User management API
+- Health check endpoint
+- PostgreSQL database integration
 
 ## Technology Stack
 
@@ -33,7 +50,9 @@ This is a RESTful API built with FastAPI for user and product management. The ap
 
 ## Setup Instructions
 
-### 1. Environment Setup
+### Local Development
+
+#### 1. Environment Setup
 
 ```bash
 # Create and activate virtual environment
@@ -44,7 +63,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Database 
+#### 2. Database 
 
 ```bash
 # Start PostgreSQL (macOS with Homebrew)
@@ -54,7 +73,7 @@ brew services start postgresql@17
 createdb test_webapp_db
 ```
 
-### 3. Running the Application
+#### 3. Running the Application
 
 ```bash
 # Set testing environment
@@ -66,11 +85,53 @@ python -m uvicorn app.main:app --reload
 
 The API will be available at `http://localhost:8000`
 
-### 4. Running Tests
+#### 4. Running Tests
 
 ```bash
 # In a new terminal, with the server running:
 pytest tests/ -v
+```
+
+### Server Deployment
+
+Deploy to your cloud server using the automated setup script:
+
+```bash
+# 1. Package your application
+zip -r webapp.zip app/ requirements.txt tests/ alembic/ alembic.ini pytest.ini .env.example README.md
+
+# 2. Upload files to server
+scp -i ~/.ssh/your_key webapp.zip root@your-server-ip:~/
+scp -i ~/.ssh/your_key setup.sh root@your-server-ip:~/
+scp -i ~/.ssh/your_key db_credentials.env root@your-server-ip:~/
+
+# 3. SSH into server and run setup
+ssh -i ~/.ssh/your_key root@your-server-ip
+chmod +x setup.sh
+sudo ./setup.sh
+
+# 4. Start the application
+sudo systemctl start csye6225
+sudo systemctl status csye6225
+```
+
+The setup script automatically:
+- Installs PostgreSQL and creates the database
+- Creates a dedicated system user (`csye6225`)
+- Sets up Python virtual environment
+- Configures systemd service for auto-start
+- Sets proper file permissions
+
+**Verify deployment:**
+```bash
+# Check database
+sudo -u postgres psql -d csye6225_db -c "SELECT * FROM health_checks;"
+
+# Check running processes
+ps aux | grep uvicorn
+
+# View logs
+journalctl -u csye6225 -f
 ```
 
 ## Demo Commands
@@ -224,6 +285,8 @@ webapp_fork/
 │   ├── test_healthy.py     # Health check tests
 │   ├── test_user.py        # User API tests
 │   └── test_product.py     # Product API tests
+├── setup.sh                # Deployment automation script
+├── db_credentials.env      # Database configuration (gitignored)
 └── requirements.txt        # Dependencies
 ```
 
@@ -235,32 +298,39 @@ webapp_fork/
 - **Owner Permissions**: Users can only modify their own data
 - **No Password Exposure**: Passwords never in responses
 - **Input Validation**: All inputs validated with Pydantic
+- **Credential Management**: Sensitive data in .env files (not in code)
 
 ## Assignment Requirements Met
 
-### Integration Testing
-✅ Comprehensive test suite using Pytest  
-✅ All API endpoints covered  
-✅ HTTP status code validation  
-✅ Response structure validation  
-✅ Positive and negative test cases  
-✅ Edge case testing  
-✅ Authentication/authorization tests  
+### Deployment Automation (Assignment 4)
+ Shell script for automated server setup  
+ PostgreSQL installation and configuration  
+ Database and user creation  
+ Application deployment to `/opt/csye6225`  
+ Python virtual environment setup  
+ Systemd service configuration  
+ Proper file permissions and ownership  
+ Secure credential management (no hardcoded values)  
+ Error handling and validation  
 
-### Continuous Integration
-✅ GitHub Actions workflow configured  
-✅ Automated testing on pull requests  
-✅ PostgreSQL service in CI  
-✅ Branch protection rules implemented  
-✅ Status checks required before merge  
-✅ Test results uploaded as artifacts  
+### Integration Testing (Assignment 3)
+ Comprehensive test suite using Pytest  
+ All API endpoints covered  
+ HTTP status code validation  
+ Response structure validation  
+ Positive and negative test cases  
+ Edge case testing  
+ Authentication/authorization tests  
 
-### Code Quality
-✅ No hard-coded values  
-✅ Proper error handling (no 500 errors)  
-✅ SSH protocol for git  
-✅ Clean repository (no IDE files, build artifacts)  
-✅ Proper .gitignore configuration  
+### Continuous Integration (Assignment 3)
+ GitHub Actions workflow configured  
+ Automated testing on pull requests  
+ PostgreSQL service in CI  
+ Branch protection rules implemented  
+ Status checks required before merge  
+ Test results uploaded as artifacts  
+
+
 
 ## Common Issues & Solutions
 
@@ -284,6 +354,18 @@ brew services restart postgresql@17
 - Check database credentials in CI
 - Review application logs in artifacts
 
+**Deployment Issues**
+```bash
+# Check service status
+sudo systemctl status csye6225
+
+# View detailed logs
+journalctl -u csye6225 -n 50
+
+# Restart service
+sudo systemctl restart csye6225
+```
+
 ## Development Workflow
 
 1. Create feature branch from main
@@ -300,3 +382,6 @@ brew services restart postgresql@17
 - Database cleanup runs after all tests
 - Tests create/clean their own data
 - CI environment uses different database credentials
+- **Assignment 4**: Deployment script creates dedicated system user for security
+- **Assignment 4**: All sensitive credentials stored in .env files
+- Application runs as systemd service on production servers
