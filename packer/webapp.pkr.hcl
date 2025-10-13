@@ -174,9 +174,9 @@ build {
       "APP_PORT=${var.app_port}"
     ]
     inline = [
-      "chmod +x /tmp/setup.sh",
-      "sudo /tmp/setup.sh",
-      "rm /tmp/setup.sh"
+      "chmod +x /tmp/packer_setup.sh",
+      "sudo /tmp/packer_setup.sh",
+      "rm /tmp/packer_setup.sh"
     ]
   }
 
