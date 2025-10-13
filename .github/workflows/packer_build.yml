@@ -113,19 +113,26 @@ jobs:
 
       - name: Create application artifact
         run: |
-          # Create webapp.zip with all necessary files
-          zip -r webapp.zip \
-            *.py \
-            requirements.txt \
-            -x "*.pyc" \
-            -x "__pycache__/*" \
-            -x ".pytest_cache/*" \
-            -x "tests/*" \
-            -x ".git/*" \
-            -x ".github/*"
+          # List what we're about to zip
+          echo "Files and directories to be zipped:"
+          ls -la
           
-          echo " Application artifact created: webapp.zip"
+          # Create webapp.zip with app directory
+          zip -r webapp.zip \
+            app/ \
+            requirements.txt \
+            -x "*__pycache__*" \
+            -x "*.pyc" \
+            -x "*.pytest_cache*" \
+            -x "*tests/*" \
+            -x "*.git*"
+          
+          echo "Application artifact created: webapp.zip"
           ls -lh webapp.zip
+          
+          # Show contents to verify
+          echo "Contents of webapp.zip:"
+          unzip -l webapp.zip | head -20
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
