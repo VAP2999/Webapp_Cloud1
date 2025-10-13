@@ -4,9 +4,7 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'packer/**'
-      - '.github/workflows/packer-check.yml'
+    
 
 permissions:
   contents: read
