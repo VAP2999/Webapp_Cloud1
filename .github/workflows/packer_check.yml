@@ -1,0 +1,64 @@
+name: Packer Template Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'packer/**'
+      - '.github/workflows/packer-check.yml'
+
+jobs:
+  packer-check:
+    runs-on: ubuntu-latest
+    name: Check Packer Template
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Packer
+        uses: hashicorp/setup-packer@main
+        with:
+          version: "latest"
+
+      - name: Initialize Packer
+        working-directory: ./packer
+        run: packer init .
+
+      - name: Check Packer formatting
+        id: fmt
+        working-directory: ./packer
+        run: |
+          packer fmt -check -recursive .
+          if [ $? -ne 0 ]; then
+            echo "Packer template is not properly formatted!"
+            echo "Run 'packer fmt -recursive .' to fix formatting"
+            exit 1
+          fi
+
+      - name: Validate Packer template
+        working-directory: ./packer
+        env:
+          PKR_VAR_aws_region: "us-east-1"
+          PKR_VAR_demo_account_id: "123456789012"  # Dummy value for validation
+          PKR_VAR_db_user: "csye6225"
+          PKR_VAR_db_password: "dummy_password"
+          PKR_VAR_db_name: "csye6225_db"
+        run: |
+          packer validate \
+            -var 'demo_account_id=123456789012' \
+            -var 'db_password=dummy_password' \
+            .
+
+      - name: Comment on PR
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: 'Packer checks failed! Please fix the issues and push again.\n\n- Check formatting with `packer fmt -recursive .`\n- Validate template with `packer validate .`'
+            })
