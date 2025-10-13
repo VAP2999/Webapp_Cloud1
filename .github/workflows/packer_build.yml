@@ -65,14 +65,14 @@ jobs:
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         run: |
-          # Start app in background
-          uvicorn main:app --host 0.0.0.0 --port 8000 &
+          # Start app in background (use app.main if your structure is app/main.py)
+          uvicorn app.main:app --host 0.0.0.0 --port 8000 &
           
           # Wait for app to be ready
           echo "Waiting for application to start..."
           for i in {1..30}; do
             if curl -s http://localhost:8000/healthz > /dev/null 2>&1; then
-              echo "Application is ready!"
+              echo " Application is ready!"
               break
             fi
             echo "Attempt $i/30: Application not ready yet..."
@@ -124,7 +124,7 @@ jobs:
             -x ".git/*" \
             -x ".github/*"
           
-          echo "Application artifact created: webapp.zip"
+          echo " Application artifact created: webapp.zip"
           ls -lh webapp.zip
 
       - name: Upload artifact
@@ -165,7 +165,7 @@ jobs:
       - name: Verify AWS credentials
         run: |
           aws sts get-caller-identity
-          echo "AWS credentials configured"
+          echo " AWS credentials configured"
 
       - name: Setup Packer
         uses: hashicorp/setup-packer@main
@@ -226,7 +226,7 @@ jobs:
           if [ -f manifest.json ]; then
             AMI_ID=$(jq -r '.builds[-1].artifact_id' manifest.json | cut -d ":" -f2)
             echo "AMI_ID=$AMI_ID" >> $GITHUB_ENV
-            echo "AMI created: $AMI_ID"
+            echo " AMI created: $AMI_ID"
           fi
 
       - name: Upload manifest
@@ -237,4 +237,4 @@ jobs:
           path: ${{ env.PACKER_DIR }}/manifest.json
           retention-days: 30
 
-     
+      
