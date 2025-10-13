@@ -207,23 +207,4 @@ jobs:
           path: ${{ env.PACKER_DIR }}/manifest.json
           retention-days: 30
 
-      - name: Comment AMI ID on commit
-        if: success()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const manifest = JSON.parse(fs.readFileSync('${{ env.PACKER_DIR }}/manifest.json', 'utf8'));
-            const amiId = manifest.builds[0].artifact_id.split(':')[1];
-            const message = `**Custom AMI Built Successfully**\n\n` +
-                          `- **AMI ID**: \`${amiId}\`\n` +
-                          `- **Region**: \`${{ env.AWS_REGION }}\`\n` +
-                          `- **Shared with**: DEMO account\n` +
-                          `- **Commit**: ${context.sha.substring(0, 7)}`;
-            
-            github.rest.repos.createCommitComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              commit_sha: context.sha,
-              body: message
-            });
+      

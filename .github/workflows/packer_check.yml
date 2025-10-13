@@ -51,14 +51,4 @@ jobs:
             -var 'db_password=dummy_password' \
             .
 
-      - name: Comment on PR
-        if: failure()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: 'Packer checks failed! Please fix the issues and push again.\n\n- Check formatting with `packer fmt -recursive .`\n- Validate template with `packer validate .`'
-            })
+      
