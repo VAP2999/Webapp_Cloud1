@@ -143,3 +143,14 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Packer
+packer/webapp.zip
+packer/manifest.json
+packer/.packer.d/
+packer/packer_cache/
+*.box
+
+# IDE - VSCode
+.vscode/
+*.code-workspace
