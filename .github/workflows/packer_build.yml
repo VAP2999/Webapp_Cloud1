@@ -6,6 +6,11 @@ on:
       - main
   workflow_dispatch:  # Allow manual trigger
 
+permissions:
+  contents: write
+  actions: read
+  id-token: write
+
 env:
   AWS_REGION: us-east-1
   PACKER_DIR: ./packer
@@ -51,6 +56,31 @@ jobs:
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
+
+      - name: Start FastAPI application
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: |
+          # Start app in background
+          uvicorn main:app --host 0.0.0.0 --port 8000 &
+          
+          # Wait for app to be ready
+          echo "Waiting for application to start..."
+          for i in {1..30}; do
+            if curl -s http://localhost:8000/healthz > /dev/null 2>&1; then
+              echo "Application is ready!"
+              break
+            fi
+            echo "Attempt $i/30: Application not ready yet..."
+            sleep 2
+          done
+          
+          # Verify app is running
+          curl -f http://localhost:8000/healthz || exit 1
 
       - name: Run integration tests
         env:
@@ -207,4 +237,4 @@ jobs:
           path: ${{ env.PACKER_DIR }}/manifest.json
           retention-days: 30
 
-      
+     
