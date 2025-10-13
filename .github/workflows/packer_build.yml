@@ -196,15 +196,7 @@ jobs:
           PKR_VAR_db_user: ${{ secrets.DB_USER }}
           PKR_VAR_db_password: ${{ secrets.POSTGRES_PASSWORD }}
           PKR_VAR_db_name: ${{ secrets.DB_NAME }}
-        run: |
-          packer validate \
-            -var "aws_region=${{ env.AWS_REGION }}" \
-            -var "demo_account_id=${{ secrets.DEMO_ACCOUNT_ID }}" \
-            -var "dev_account_id=${{ secrets.DEV_ACCOUNT_ID }}" \
-            -var "db_user=${{ secrets.DB_USER }}" \
-            -var "db_password=${{ secrets.POSTGRES_PASSWORD }}" \
-            -var "db_name=${{ secrets.DB_NAME }}" \
-            .
+        run: packer validate .
 
       - name: Build AMI with Packer
         working-directory: ${{ env.PACKER_DIR }}
@@ -216,16 +208,7 @@ jobs:
           PKR_VAR_db_password: ${{ secrets.POSTGRES_PASSWORD }}
           PKR_VAR_db_name: ${{ secrets.DB_NAME }}
           PKR_VAR_app_port: "3000"
-        run: |
-          packer build \
-            -var "aws_region=${{ env.AWS_REGION }}" \
-            -var "demo_account_id=${{ secrets.DEMO_ACCOUNT_ID }}" \
-            -var "dev_account_id=${{ secrets.DEV_ACCOUNT_ID }}" \
-            -var "db_user=${{ secrets.DB_USER }}" \
-            -var "db_password=${{ secrets.POSTGRES_PASSWORD }}" \
-            -var "db_name=${{ secrets.DB_NAME }}" \
-            -var "app_port=3000" \
-            .
+        run: packer build .
 
       - name: Save AMI ID
         working-directory: ${{ env.PACKER_DIR }}
@@ -243,5 +226,3 @@ jobs:
           name: packer-manifest
           path: ${{ env.PACKER_DIR }}/manifest.json
           retention-days: 30
-
-      
