@@ -65,22 +65,20 @@ variable "dev_account_id" {
 }
 
 # Database configuration - matches secrets
+variable "db_name" {
+  type    = string
+  default = ""
+}
+
 variable "db_user" {
-  type      = string
-  sensitive = true
-  default   = "csye6225" # Will be overridden by DB_USER secret
+  type    = string
+  default = ""
 }
 
 variable "db_password" {
   type      = string
+  default   = ""
   sensitive = true
-  default   = "" # Will be set via POSTGRES_PASSWORD secret
-}
-
-variable "db_name" {
-  type      = string
-  sensitive = true
-  default   = "csye6225_db" # Will be overridden by DB_NAME secret
 }
 
 variable "app_port" {
@@ -167,7 +165,7 @@ build {
   # Execute the setup script
   provisioner "shell" {
     environment_vars = [
-      "DB_USERNAME=${var.db_user}",
+      "DB_USER=${var.db_user}",
       "DB_PASSWORD=${var.db_password}",
       "DB_NAME=${var.db_name}",
       "DB_HOST=${var.db_host}",

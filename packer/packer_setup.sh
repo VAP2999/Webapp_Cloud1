@@ -51,18 +51,18 @@ sudo -u postgres psql <<EOF
 -- Create database user if not exists
 DO \$\$
 BEGIN
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_user WHERE usename = '${DB_USERNAME}') THEN
-        CREATE USER ${DB_USERNAME} WITH PASSWORD '${DB_PASSWORD}';
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_user WHERE usename = '${DB_USER}') THEN
+        CREATE USER ${DB_USER} WITH PASSWORD '${DB_PASSWORD}';
     END IF;
 END
 \$\$;
 
 -- Create database if not exists
-SELECT 'CREATE DATABASE ${DB_NAME} OWNER ${DB_USERNAME}'
+SELECT 'CREATE DATABASE ${DB_NAME} OWNER ${DB_USER}'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${DB_NAME}')\gexec
 
 -- Grant privileges
-GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USERNAME};
+GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USER};
 EOF
 
 echo "PostgreSQL database configured successfully"
@@ -90,11 +90,12 @@ else
 fi
 
 # Create .env file with database configuration (for application to read)
+
 sudo tee /opt/csye6225/webapp/.env > /dev/null <<EOF
 DB_HOST=${DB_HOST}
 DB_PORT=5432
 DB_NAME=${DB_NAME}
-DB_USER=${DB_USERNAME}
+DB_USER=${DB_USER}
 DB_PASSWORD=${DB_PASSWORD}
 APP_PORT=${APP_PORT}
 EOF
@@ -112,9 +113,10 @@ echo "[7/7] Configuring systemd service..."
 sudo cp /tmp/webapp.service /etc/systemd/system/webapp.service
 
 # Update service file with actual database credentials
+
 sudo sed -i "s/DB_PASSWORD=.*/DB_PASSWORD=${DB_PASSWORD}/" /etc/systemd/system/webapp.service
 sudo sed -i "s/DB_NAME=.*/DB_NAME=${DB_NAME}/" /etc/systemd/system/webapp.service
-sudo sed -i "s/DB_USER=.*/DB_USER=${DB_USERNAME}/" /etc/systemd/system/webapp.service
+sudo sed -i "s/DB_USER=.*/DB_USER=${DB_USER}/" /etc/systemd/system/webapp.service
 sudo sed -i "s/APP_PORT=.*/APP_PORT=${APP_PORT}/" /etc/systemd/system/webapp.service
 
 # Set correct permissions
