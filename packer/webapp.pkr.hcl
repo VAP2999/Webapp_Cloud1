@@ -88,7 +88,7 @@ variable "app_port" {
 
 variable "db_host" {
   type    = string
-  default = "localhost"
+  default = ""
 }
 
 # Local variables
@@ -173,7 +173,7 @@ build {
     ]
     inline = [
       "chmod +x /tmp/packer_setup.sh",
-      "sudo /tmp/packer_setup.sh",
+      "sudo -E /tmp/packer_setup.sh",
       "rm /tmp/packer_setup.sh"
     ]
   }
