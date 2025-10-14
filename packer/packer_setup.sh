@@ -91,7 +91,7 @@ fi
 
 # Create .env file with database configuration (for application to read)
 
-sudo tee /opt/csye6225/webapp/.env > /dev/null <<EOF
+sudo bash -c "cat > /opt/csye6225/webapp/.env" <<EOF
 DB_HOST=${DB_HOST}
 DB_PORT=5432
 DB_NAME=${DB_NAME}
