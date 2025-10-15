@@ -15,6 +15,7 @@ jobs:
   packer-check:
     runs-on: ubuntu-latest
     name: Check Packer Template
+    if: github.repository == 'vanshi-cloud-org-fall2025/webapp'
     
     steps:
       - name: Checkout code

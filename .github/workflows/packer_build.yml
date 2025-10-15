@@ -1,9 +1,10 @@
 name: Build Custom AMI
 
 on:
-  push:
+  pull_request:
     branches:
       - main
+    types: [closed]  # Trigger when PR is closed
   workflow_dispatch:  # Allow manual trigger
 
 permissions:
@@ -19,6 +20,7 @@ jobs:
   integration-test:
     runs-on: ubuntu-latest
     name: Run Integration Tests
+    if: github.event.pull_request.merged == true && github.repository == 'vanshi-cloud-org-fall2025/webapp'
     
     services:
       postgres:

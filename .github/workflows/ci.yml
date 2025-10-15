@@ -10,6 +10,7 @@ jobs:
   test:
     name: Run Integration Tests
     runs-on: ubuntu-latest
+    if: github.repository == 'vanshi-cloud-org-fall2025/webapp'
 
     services:
       postgres:
