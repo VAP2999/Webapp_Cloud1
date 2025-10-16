@@ -1,27 +1,32 @@
-# Cloud Native Web Application - Assignment 4 changes to assignment 5
+# Cloud Native Web Application
 
 **Name:** Vanshi Patel  
 **Student ID:** 002057295  
 **Course:** Network Structures & Cloud Computing  
 **University:** Northeastern University
 
-## Overview
+## What This Is
 
-This is a RESTful API built with FastAPI for user and product management. The application includes comprehensive integration tests, continuous integration via GitHub Actions, and automated deployment with shell scripting.
+A production-ready RESTful API built with FastAPI that handles user accounts and product management. The application is designed to run on AWS infrastructure with custom AMIs and includes comprehensive testing, CI/CD automation, and automated deployment.
 
-## What's New in Assignment 4
+## What's New in Assignment 5
 
-- **Automated Deployment Script**: Shell script (`setup.sh`) for one-command server setup
-- **Secure Credential Management**: Environment-based configuration with `db_credentials.env`
-- **Systemd Service Integration**: Application runs as a system service with auto-restart
-- **Production-Ready Setup**: Dedicated user accounts, proper permissions, and logging
+- **Custom AMI Creation**: Automated image building with Packer
+- **Pre-configured Deployments**: Application baked into AMI, ready to run
+- **Multi-Account Support**: Separate images for DEV and DEMO environments
+- **Dynamic Infrastructure**: Terraform integration for automated EC2 deployment
 
-## Previous Features
+## Previous Milestones
+
+**Assignment 4:**
+- Automated server setup with shell scripts
+- Systemd service integration
+- Secure credential management
 
 **Assignment 3:**
-- Comprehensive integration tests with Pytest
-- CI/CD pipeline with GitHub Actions
-- Branch protection and quality gates
+- Comprehensive integration tests
+- GitHub Actions CI/CD pipeline
+- Branch protection rules
 
 **Assignment 2:**
 - Product management API
@@ -31,134 +36,84 @@ This is a RESTful API built with FastAPI for user and product management. The ap
 **Assignment 1:**
 - User management API
 - Health check endpoint
-- PostgreSQL database integration
+- PostgreSQL integration
 
 ## Technology Stack
 
 - **FastAPI** - Modern Python web framework
 - **PostgreSQL** - Database
-- **SQLAlchemy** - ORM with async support
+- **SQLAlchemy** - Async ORM
 - **BCrypt** - Password hashing
 - **Pytest** - Testing framework
 - **GitHub Actions** - CI/CD automation
+- **Packer** - AMI creation
+- **systemd** - Service management
 
-## Prerequisites
+## Quick Start (Local Development)
 
-- Python 3.11+
-- PostgreSQL 15+
-- Homebrew (for macOS)
+### Prerequisites
+```bash
+# Required
+python 3.11+
+postgresql 15+
+```
 
-## Setup Instructions
-
-### Local Development
-
-#### 1. Environment Setup
+### Setup
 
 ```bash
-# Create and activate virtual environment
+# 1. Create virtual environment
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Install dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
-```
 
-#### 2. Database 
-
-```bash
-# Start PostgreSQL (macOS with Homebrew)
+# 3. Start PostgreSQL
 brew services start postgresql@17
 
-# Create test database
+# 4. Create test database
 createdb test_webapp_db
-```
 
-#### 3. Running the Application
-
-```bash
-# Set testing environment
+# 5. Set environment
 export TESTING=true
 
-# Start the server
-python -m uvicorn app.main:app --reload
+# 6. Run the app
+uvicorn app.main:app --reload
 ```
 
-The API will be available at `http://localhost:8000`
+The API runs at `http://localhost:8000`
 
-#### 4. Running Tests
+### Run Tests
 
 ```bash
-# In a new terminal, with the server running:
+# In a new terminal (with server running)
 pytest tests/ -v
 ```
 
-### Server Deployment
+## AMI Deployment (Assignment 5)
 
-Deploy to your cloud server using the automated setup script:
+The application is now deployed via custom AMI images built with Packer. No manual setup needed - the AMI includes everything pre-configured.
 
-```bash
-# 1. Package your application
-zip -r webapp.zip app/ requirements.txt tests/ alembic/ alembic.ini pytest.ini .env.example README.md
+### What's Included in the AMI
 
-# 2. Upload files to server
-scp -i ~/.ssh/your_key webapp.zip root@your-server-ip:~/
-scp -i ~/.ssh/your_key setup.sh root@your-server-ip:~/
-scp -i ~/.ssh/your_key db_credentials.env root@your-server-ip:~/
+- PostgreSQL database (installed and configured)
+- Python virtual environment with all dependencies
+- Application code in `/opt/csye6225/webapp/`
+- systemd service (`webapp.service`) for auto-start
+- Dedicated system user (`csye6225`) for security
+- All permissions and configurations set
 
-# 3. SSH into server and run setup
-ssh -i ~/.ssh/your_key root@your-server-ip
-chmod +x setup.sh
-sudo ./setup.sh
+### Deploy with Terraform
 
-# 4. Start the application
-sudo systemctl start csye6225
-sudo systemctl status csye6225
-```
-
-The setup script automatically:
-- Installs PostgreSQL and creates the database
-- Creates a dedicated system user (`csye6225`)
-- Sets up Python virtual environment
-- Configures systemd service for auto-start
-- Sets proper file permissions
-
-**Verify deployment:**
-```bash
-# Check database
-sudo -u postgres psql -d csye6225_db -c "SELECT * FROM health_checks;"
-
-# Check running processes
-ps aux | grep uvicorn
-
-# View logs
-journalctl -u csye6225 -f
-```
-
-## Demo Commands
-
-For assignment demonstrations, use these commands in sequence:
+The AMI integrates with your Terraform infrastructure:
 
 ```bash
-# 1. Stop any existing uvicorn processes
-pkill -f uvicorn
+# Terraform automatically uses the latest AMI
+terraform apply
 
-# Verify they're stopped
-ps aux | grep uvicorn
-
-# 2. Start PostgreSQL
-brew services start postgresql@17
-
-# 3. Activate virtual environment
-source .venv/bin/activate
-
-# 4. Start the test server
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-
-# 5. In a separate terminal, run tests
-pytest tests/ -v
-
-# 6. When done, stop PostgreSQL (optional)
-brew services stop postgresql@17
+# The instance boots with the app already running
+# Just test the health check:
+curl http://<instance-ip>:3000/healthz
 ```
 
 ## API Endpoints
@@ -166,33 +121,33 @@ brew services stop postgresql@17
 ### Health Check
 ```bash
 GET /healthz
+# Returns 200 when healthy, 503 if database down
 ```
-Returns 200 when healthy, 503 when database is unavailable
 
 ### User Management
 ```bash
 # Create user
 POST /v1/user
-Body: {
+{
   "username": "user@example.com",
   "password": "SecurePass123!",
   "first_name": "John",
   "last_name": "Doe"
 }
 
-# Get user (requires auth)
+# Get user info (requires authentication)
 GET /v1/user/{id}
-Auth: Basic (username:password)
+Authorization: Basic base64(username:password)
 
-# Update user (requires auth)
+# Update user (requires authentication)
 PUT /v1/user/{id}
 ```
 
 ### Product Management
 ```bash
-# Create product (requires auth)
+# Create product (requires authentication)
 POST /v1/product
-Body: {
+{
   "name": "Product Name",
   "description": "Description",
   "sku": "SKU-123",
@@ -203,185 +158,80 @@ Body: {
 # Get product (public)
 GET /v1/product/{id}
 
-# Update product (requires auth, owner only)
+# Update product (owner only)
 PUT /v1/product/{id}
 PATCH /v1/product/{id}
 
-# Delete product (requires auth, owner only)
+# Delete product (owner only)
 DELETE /v1/product/{id}
 ```
 
 ## Testing Coverage
 
-The test suite includes:
+Our test suite validates:
 
-### Positive Tests
-- Successful user and product creation
-- Valid authentication and authorization
-- Data retrieval and updates
-- Concurrent operations
-
-### Negative Tests
-- Invalid input validation
-- Duplicate prevention
-- Authentication failures
-- Authorization checks
-- Non-existent resource handling
-
-### Edge Cases
-- Boundary values
-- Special characters
-- Performance monitoring
-- Database connectivity failures
-
-### Integration Tests
-- Data persistence
-- Audit field management
-- Cross-endpoint operations
+-  User and product creation
+-  Authentication and authorization
+-  Input validation and error handling
+-  Duplicate prevention
+-  Owner permissions
+-  Database connectivity
+-  Edge cases and boundary conditions
 
 ## CI/CD Pipeline
 
-### GitHub Actions Workflow
+GitHub Actions automatically runs on every pull request:
 
-The `.github/workflows/ci.yml` file runs automatically on:
-- Pull requests to main
-- Pushes to main
-
-**Pipeline steps:**
 1. Start PostgreSQL service
-2. Set up Python environment
-3. Install dependencies
-4. Configure test database
-5. Start FastAPI application
-6. Run integration tests
-7. Upload test results
+2. Install dependencies
+3. Configure test database
+4. Start FastAPI application
+5. Run integration tests
+6. Upload test results
 
-### Branch Protection Rules
-
-The main branch is protected with:
-- Required pull request reviews
-- Required status checks (CI must pass)
-- Up-to-date branch requirement
-- No force pushes
-- No deletions
+The main branch is protected - PRs must pass all checks before merging.
 
 ## Project Structure
 
 ```
-webapp_fork/
+webapp/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml           # GitHub Actions CI pipeline
+│       └── ci.yml              # CI/CD pipeline
 ├── app/
-│   ├── database/            # Database connection
-│   ├── models/              # SQLAlchemy models
-│   ├── routes/              # API endpoints
-│   ├── schemas/             # Pydantic schemas
-│   ├── auth.py             # Authentication
-│   ├── config.py           # Configuration
-│   └── main.py            # Application entry
+│   ├── database/               # Database connection
+│   ├── models/                 # SQLAlchemy models
+│   ├── routes/                 # API endpoints
+│   ├── schemas/                # Pydantic schemas
+│   ├── auth.py                 # Authentication
+│   ├── config.py               # Configuration
+│   └── main.py                 # Application entry
 ├── tests/
-│   ├── conftest.py         # Test fixtures
-│   ├── test_healthy.py     # Health check tests
-│   ├── test_user.py        # User API tests
-│   └── test_product.py     # Product API tests
-├── setup.sh                # Deployment automation script
-├── db_credentials.env      # Database configuration (gitignored)
-└── requirements.txt        # Dependencies
+│   ├── conftest.py             # Test fixtures
+│   ├── test_healthy.py         # Health check tests
+│   ├── test_user.py            # User API tests
+│   └── test_product.py         # Product API tests
+├── setup.sh                    # Deployment script (for AMI build)
+└── requirements.txt            # Python dependencies
 ```
 
-## Security Features
 
-- **Password Security**: BCrypt hashing with salt
-- **Authentication**: Basic Auth (no sessions or JWT)
-- **Email Validation**: Username must be valid email
-- **Owner Permissions**: Users can only modify their own data
-- **No Password Exposure**: Passwords never in responses
-- **Input Validation**: All inputs validated with Pydantic
-- **Credential Management**: Sensitive data in .env files (not in code)
+## Assignment 5 Requirements Checklist
 
-## Assignment Requirements Met
-
-### Deployment Automation (Assignment 4)
- Shell script for automated server setup  
- PostgreSQL installation and configuration  
- Database and user creation  
- Application deployment to `/opt/csye6225`  
- Python virtual environment setup  
- Systemd service configuration  
+### Custom AMI
+ Packer configuration for automated builds  
+ Application deployed to `/opt/csye6225/webapp/`  
+ PostgreSQL installed and configured  
+ Virtual environment with dependencies  
+ systemd service for auto-start  
  Proper file permissions and ownership  
- Secure credential management (no hardcoded values)  
- Error handling and validation  
+ Environment variables configured  
+ No hardcoded credentials  
 
-### Integration Testing (Assignment 3)
- Comprehensive test suite using Pytest  
- All API endpoints covered  
- HTTP status code validation  
- Response structure validation  
- Positive and negative test cases  
- Edge case testing  
- Authentication/authorization tests  
+### Integration
+ Works with Terraform infrastructure  
+ Dynamic AMI selection (latest)  
+ Multi-account support (DEV/DEMO)  
+ Tagged for easy identification  
+ Automated builds via CI/CD  
 
-### Continuous Integration (Assignment 3)
- GitHub Actions workflow configured  
- Automated testing on pull requests  
- PostgreSQL service in CI  
- Branch protection rules implemented  
- Status checks required before merge  
- Test results uploaded as artifacts  
-
-
-
-## Common Issues & Solutions
-
-**Port Already in Use**
-```bash
-pkill -f uvicorn
-```
-
-**Database Connection Failed**
-```bash
-brew services restart postgresql@17
-```
-
-**Tests Failing Locally**
-- Ensure TESTING=true is set
-- Verify PostgreSQL is running
-- Check test database exists
-
-**CI Pipeline Failing**
-- Verify workflow file syntax
-- Check database credentials in CI
-- Review application logs in artifacts
-
-**Deployment Issues**
-```bash
-# Check service status
-sudo systemctl status csye6225
-
-# View detailed logs
-journalctl -u csye6225 -n 50
-
-# Restart service
-sudo systemctl restart csye6225
-```
-
-## Development Workflow
-
-1. Create feature branch from main
-2. Make changes and commit
-3. Push to fork
-4. Create pull request
-5. Wait for CI checks to pass
-6. Merge after approval
-
-## Notes
-
-- No UI components (API-only)
-- Basic Authentication required for protected endpoints
-- Database cleanup runs after all tests
-- Tests create/clean their own data
-- CI environment uses different database credentials
-- **Assignment 4**: Deployment script creates dedicated system user for security
-- **Assignment 4**: All sensitive credentials stored in .env files
-- Application runs as systemd service on production servers
