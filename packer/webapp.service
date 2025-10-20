@@ -1,8 +1,9 @@
 [Unit]
 Description=CSYE6225 Web Application
 ConditionPathExists=/opt/csye6225/webapp/.env
-After=network.target postgresql.service
-Wants=postgresql.service
+After=network.target
+# REMOVED: postgresql.service (we use RDS now, not local PostgreSQL)
+# REMOVED: Wants=postgresql.service
 
 [Service]
 Type=simple
@@ -10,11 +11,11 @@ User=csye6225
 Group=csye6225
 WorkingDirectory=/opt/csye6225/webapp
 EnvironmentFile=/opt/csye6225/webapp/.env
-ExecStart=/opt/csye6225/webapp/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 3000
+ExecStart=/opt/csye6225/webapp/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT}
 Restart=on-failure
 RestartSec=5s
 
-# Security settings
+# Security settings (Assignment 6 requirement - non-privileged user)
 NoNewPrivileges=true
 PrivateTmp=true
 
