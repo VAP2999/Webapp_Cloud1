@@ -11,7 +11,7 @@ User=csye6225
 Group=csye6225
 WorkingDirectory=/opt/csye6225/webapp
 EnvironmentFile=/opt/csye6225/webapp/.env
-ExecStart=/opt/csye6225/webapp/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${APP_PORT}
+ExecStart=/opt/csye6225/webapp/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 3000
 Restart=on-failure
 RestartSec=5s
 
