@@ -1,5 +1,6 @@
 from sqlalchemy import Column,String,DateTime,Integer
 from datetime import datetime,timezone
+from sqlalchemy.orm import relationship
 import re
 
 from app.database.connection import Base
