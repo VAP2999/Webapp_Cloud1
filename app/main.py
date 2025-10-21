@@ -10,19 +10,20 @@ from app.config import APP_PORT
 from app.routes.routes import router as health_router
 from app.routes.user_routes import router as user_router
 from app.routes.product_routes import router as product_router
+from app.routes.image_routes import router as image_router
 import uvicorn
 
 
 #Initialize FastAPI app
 app = FastAPI(title="Cloud Native Web Application",
-    description="RESTful API for user and product management",
+    description="RESTful API for user, product, and image management",  
     version="1.0.0",docs_url=None,redoc_url=None)
 
 #Include routes
 app.include_router(health_router)  
 app.include_router(user_router) 
 app.include_router(product_router)
-
+app.include_router(image_router)
 
 
 
