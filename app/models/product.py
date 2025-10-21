@@ -19,4 +19,5 @@ class Product(Base):
     owner_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     
     # Relationship to User model
-    owner = relationship("User", backref="products")
+    owner = relationship("User", back_populates="products")
+    images = relationship("Image", back_populates="product", cascade="all, delete-orphan", passive_deletes=True)

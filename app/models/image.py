@@ -32,4 +32,4 @@ class Image(Base):
     last_modified = Column(DateTime(timezone=True), nullable=True)  # From S3 LastModified
     
     # Relationship to Product model
-    product = relationship("Product", backref="images")
+    product = relationship("Product", back_populates="images",passive_deletes=True)
