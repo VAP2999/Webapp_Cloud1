@@ -31,6 +31,7 @@ async def create_tables():
     from app.models.health_check import HealthCheck
     from app.models.user import User
     from app.models.product import Product  
+    from app.models.image import Image
     
     print("Creating tables")
 
