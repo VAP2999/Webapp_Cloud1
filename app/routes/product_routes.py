@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, status,Path
+from fastapi import APIRouter, Depends, status, Path
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from app.database.connection import get_db
 from app.models.product import Product
+from app.models.image import Image  # ADD THIS IMPORT
 from app.models.user import User
 from app.schemas.product_schemas import ProductCreate, ProductUpdate, ProductResponse
 from app.auth import get_current_user
+from app.services.s3_service import s3_service  # ADD THIS IMPORT
 from app.exceptions import (
     handle_route_exceptions,
     safe_db_execute,
@@ -20,7 +22,9 @@ from app.exceptions import (
     AuthorizationError
 )
 from datetime import datetime, timezone
+import logging  # ADD THIS IMPORT
 
+logger = logging.getLogger(__name__)  # ADD THIS LINE
 router = APIRouter(prefix="/v1/product", tags=["products"])
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ProductResponse)
@@ -66,8 +70,8 @@ async def create_product(
 @router.get("/{product_id}", response_model=ProductResponse)
 @handle_route_exceptions
 async def get_product(
-    product_id: int= Path(..., gt=0, description="Product ID must be a positive integer"),
-    db: AsyncSession = Depends(get_db)  # No authentication required per Swagger
+    product_id: int = Path(..., gt=0, description="Product ID must be a positive integer"),
+    db: AsyncSession = Depends(get_db)
 ):
     """Get a specific product - public endpoint"""
     
@@ -86,7 +90,7 @@ async def get_product(
 @handle_route_exceptions
 async def update_product_put(
     product_id: int,
-    product_update: ProductCreate,  # PUT requires all fields
+    product_update: ProductCreate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -126,7 +130,7 @@ async def update_product_put(
 @handle_route_exceptions
 async def update_product_patch(
     product_id: int,
-    product_update: ProductUpdate,  # PATCH allows partial updates
+    product_update: ProductUpdate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -143,7 +147,6 @@ async def update_product_patch(
     if all(field is None for field in update_fields):
         from app.exceptions import ValidationError
         raise ValidationError("At least one field must be provided for patch update")
-    
     
     # Get product
     result = await safe_db_execute(
@@ -188,7 +191,17 @@ async def delete_product(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Delete a product"""
+    """
+    Delete a product.
+    
+    As per Assignment 6:
+    - When deleting a product, associated images must be deleted from S3
+    - Image records are cascade deleted from database
+    
+    This endpoint handles both scenarios:
+    1. Test environment (S3 disabled): Only deletes from database
+    2. Production (S3 enabled): Deletes from both S3 and database
+    """
     
     # Get product
     result = await safe_db_execute(
@@ -201,7 +214,7 @@ async def delete_product(
     await check_resource_exists(product, "Product")
     await check_resource_ownership(product.owner_user_id, current_user.id, "product")
     
-    # Delete associated images from S3 (if any)
+    # Get all images for this product
     result = await safe_db_execute(
         db,
         db.execute,
@@ -209,14 +222,27 @@ async def delete_product(
     )
     images = result.scalars().all()
     
-    for image in images:
-        s3_key = image.s3_bucket_path.replace(f"s3://{s3_service.bucket_name}/", "")
-        try:
-            await s3_service.delete_image(s3_key)
-        except Exception as e:
-            logger.warning(f"Failed to delete S3 object {s3_key}: {str(e)}")
-            # Continue with deletion even if S3 cleanup fails
+    # Delete images from S3 (only if S3 is enabled and images exist)
+    if images and s3_service.enabled:
+        logger.info(f"Deleting {len(images)} images from S3 for product {product_id}")
+        
+        for image in images:
+            # Extract S3 key from s3_bucket_path
+            s3_key = image.s3_bucket_path.replace(f"s3://{s3_service.bucket_name}/", "")
+            
+            try:
+                await s3_service.delete_image(s3_key)
+                logger.info(f"Deleted S3 object: {s3_key}")
+            except Exception as e:
+                # Log error but continue - don't fail the entire deletion
+                logger.warning(f"Failed to delete S3 object {s3_key}: {str(e)}")
     
-    # Delete product (cascade deletes image records)
+    elif images and not s3_service.enabled:
+        # S3 disabled (test mode) - just log and continue
+        logger.info(f"S3 disabled - skipping deletion of {len(images)} images for product {product_id}")
+    
+    # Delete product from database (cascade will delete image records)
     await safe_db_execute(db, db.delete, product)
     await safe_db_commit(db)
+    
+    logger.info(f"Successfully deleted product {product_id}")
