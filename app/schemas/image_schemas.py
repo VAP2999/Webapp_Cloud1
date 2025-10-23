@@ -1,11 +1,11 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, ConfigDict
 from datetime import datetime
 from typing import Optional
 
 class ImageResponse(BaseModel):
     """
-    Response schema for image with S3 metadata.
-    As per Assignment 6: Object metadata must be stored in the database.
+    Response schema for image.
+    Only returns fields specified in the base schema.
     """
     image_id: int
     product_id: int
@@ -13,10 +13,12 @@ class ImageResponse(BaseModel):
     date_created: datetime
     s3_bucket_path: str
     
-   
-    
-    class Config:
-        from_attributes = True
+    # Use ConfigDict instead of inner Config class (Pydantic v2)
+    model_config = ConfigDict(
+        from_attributes=True,
+        # Explicitly exclude fields not in schema
+        extra='ignore'  # This ignores extra fields from the model
+    )
 
 class ImageUpload(BaseModel):
     """Schema for validating image upload metadata"""
