@@ -7,16 +7,24 @@
 
 ## What This Is
 
-A production-ready RESTful API built with FastAPI that handles user accounts and product management. The application is designed to run on AWS infrastructure with custom AMIs and includes comprehensive testing, CI/CD automation, and automated deployment.
+A production-ready RESTful API built with FastAPI that handles user accounts, product management, and image uploads. The application runs on AWS infrastructure with RDS for database, S3 for image storage, and includes comprehensive testing, CI/CD automation, and automated deployment.
 
-## What's New in Assignment 5
+## What's New in Assignment 6
 
-- **Custom AMI Creation**: Automated image building with Packer
-- **Pre-configured Deployments**: Application baked into AMI, ready to run
-- **Multi-Account Support**: Separate images for DEV and DEMO environments
-- **Dynamic Infrastructure**: Terraform integration for automated EC2 deployment
+- **Cloud-Native Storage**: AWS S3 integration for product images
+- **Managed Database**: RDS PostgreSQL (no more local database!)
+- **Image Management API**: Upload, retrieve, and delete product images
+- **IAM-Based Security**: EC2 uses IAM roles for S3 access (no hardcoded keys)
+- **Multi-User Support**: UUID-based S3 keys prevent file conflicts
+- **Database Configuration**: User data script passes RDS credentials to app
 
 ## Previous Milestones
+
+**Assignment 5:**
+- Custom AMI creation with Packer
+- Pre-configured deployments
+- Multi-account support
+- Dynamic infrastructure
 
 **Assignment 4:**
 - Automated server setup with shell scripts
@@ -41,9 +49,11 @@ A production-ready RESTful API built with FastAPI that handles user accounts and
 ## Technology Stack
 
 - **FastAPI** - Modern Python web framework
-- **PostgreSQL** - Database
+- **PostgreSQL (RDS)** - Managed cloud database
+- **AWS S3** - Image storage
 - **SQLAlchemy** - Async ORM
 - **BCrypt** - Password hashing
+- **Boto3** - AWS SDK for Python
 - **Pytest** - Testing framework
 - **GitHub Actions** - CI/CD automation
 - **Packer** - AMI creation
@@ -51,187 +61,154 @@ A production-ready RESTful API built with FastAPI that handles user accounts and
 
 ## Quick Start (Local Development)
 
-### Prerequisites
-```bash
-# Required
-python 3.11+
-postgresql 15+
-```
+
 
 ### Setup
-
-```bash
-# 1. Create virtual environment
+```bash1. Create virtual environment
 python3 -m venv .venv
-source .venv/bin/activate
-
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Start PostgreSQL
-brew services start postgresql@17
-
-# 4. Create test database
-createdb test_webapp_db
-
-# 5. Set environment
+source .venv/bin/activate2. Install dependencies
+pip install -r requirements.txt3. Start PostgreSQL
+brew services start postgresql@174. Create test database
+createdb test_webapp_db5. Set environment
 export TESTING=true
-
-# 6. Run the app
+export S3_ENABLED=false  # Disable S3 for local testing6. Run the app
 uvicorn app.main:app --reload
-```
 
 The API runs at `http://localhost:8000`
 
 ### Run Tests
-
-```bash
-# In a new terminal (with server running)
+```bashIn a new terminal (with server running)
 pytest tests/ -v
-```
 
-## AMI Deployment (Assignment 5)
+## Cloud Deployment (Assignment 6)
 
-The application is now deployed via custom AMI images built with Packer. No manual setup needed - the AMI includes everything pre-configured.
+The application now runs completely in the cloud with managed services.
 
 ### What's Included in the AMI
 
-- PostgreSQL database (installed and configured)
 - Python virtual environment with all dependencies
 - Application code in `/opt/csye6225/webapp/`
 - systemd service (`webapp.service`) for auto-start
 - Dedicated system user (`csye6225`) for security
 - All permissions and configurations set
+- **No local PostgreSQL** - uses RDS instead
+
+### Infrastructure Components
+
+- **EC2 Instance**: Runs the FastAPI application
+- **RDS PostgreSQL**: Managed database in private subnet
+- **S3 Bucket**: Private bucket for image storage
+- **IAM Roles**: EC2 instance has S3 access via IAM role
+- **Security Groups**: Database only accessible from application
 
 ### Deploy with Terraform
-
-The AMI integrates with your Terraform infrastructure:
-
-```bash
-# Terraform automatically uses the latest AMI
-terraform apply
-
-# The instance boots with the app already running
-# Just test the health check:
+```bashTerraform automatically uses the latest AMI
+terraform applyThe instance boots with:
+- RDS credentials configured
+- S3 bucket name set
+- Application running on port 3000Test the health check:
 curl http://<instance-ip>:3000/healthz
-```
+
+### How It Works
+
+1. **User Data Script**: Terraform passes RDS hostname, credentials, and S3 bucket name to EC2
+2. **Environment File**: Script writes `.env` file with all configuration
+3. **Application Startup**: systemd starts the app with proper environment
+4. **S3 Access**: EC2 instance uses IAM role (no hardcoded credentials!)
 
 ## API Endpoints
 
 ### Health Check
-```bash
-GET /healthz
-# Returns 200 when healthy, 503 if database down
-```
+```bashGET /healthz
+Returns 200 when healthy
+Returns 503 if RDS database is down
 
 ### User Management
-```bash
-# Create user
+```bashCreate user
 POST /v1/user
 {
-  "username": "user@example.com",
-  "password": "SecurePass123!",
-  "first_name": "John",
-  "last_name": "Doe"
-}
-
-# Get user info (requires authentication)
+"username": "user@example.com",
+"password": "SecurePass123!",
+"first_name": "John",
+"last_name": "Doe"
+}Get user info (requires authentication)
 GET /v1/user/{id}
-Authorization: Basic base64(username:password)
-
-# Update user (requires authentication)
+Authorization: Basic base64(username:password)Update user (requires authentication)
 PUT /v1/user/{id}
-```
 
 ### Product Management
-```bash
-# Create product (requires authentication)
+```bashCreate product (requires authentication)
 POST /v1/product
 {
-  "name": "Product Name",
-  "description": "Description",
-  "sku": "SKU-123",
-  "manufacturer": "Company",
-  "quantity": 10
-}
-
-# Get product (public)
-GET /v1/product/{id}
-
-# Update product (owner only)
+"name": "Product Name",
+"description": "Description",
+"sku": "SKU-123",
+"manufacturer": "Company",
+"quantity": 10
+}Get product (public)
+GET /v1/product/{id}Update product (owner only)
 PUT /v1/product/{id}
-PATCH /v1/product/{id}
-
-# Delete product (owner only)
+PATCH /v1/product/{id}Delete product (owner only)
 DELETE /v1/product/{id}
-```
+Note: Deletes all associated images from S3!
 
-## Testing Coverage
+### Image Management (NEW in Assignment 6)
+```bashUpload image to product (owner only)
+POST /v1/product/{product_id}/image
+Content-Type: multipart/form-data
+Authorization: Basic base64(username:password)
+Body: file uploadGet image metadata (public)
+GET /v1/product/{product_id}/image/{image_id}List all images for a product (public)
+GET /v1/product/{product_id}/imageDelete image (owner only)
+DELETE /v1/product/{product_id}/image/{image_id}
+Note: Removes from both S3 and database
 
-Our test suite validates:
+**Supported Image Formats**: JPEG, JPG, PNG, GIF, BMP, WEBP  
+**Max File Size**: 5MB
 
--  User and product creation
--  Authentication and authorization
--  Input validation and error handling
--  Duplicate prevention
--  Owner permissions
--  Database connectivity
--  Edge cases and boundary conditions
+## How Image Storage Works
+
+### S3 Key Structure
+Images are stored in S3 with UUID-based keys to prevent conflicts:s3://bucket-uuid/user_{user_id}/product_{product_id}/{uuid}_{filename}
+
+Example:s3://a3f5b2c1-4d5e-6f7g-8h9i-0j1k2l3m4n5o/
+user_42/
+product_7/
+3c8d9e1a-2b3c-4d5e-6f7g-8h9i0j1k2l3m_laptop.jpg
+
+### Metadata Stored in Database
+- Image ID
+- Product ID
+- Original filename
+- S3 bucket path
+- Content type
+- File size
+- ETag (MD5 hash from S3)
+- Upload timestamp
+- Last modified timestamp
+
+### Security Features
+- ✅ Private S3 bucket (no public access)
+- ✅ IAM role-based access (no hardcoded keys)
+- ✅ UUID-based keys (prevents overwrites)
+- ✅ Owner-only upload/delete (authorization checks)
+- ✅ Server-side encryption (AES256)
+
+
 
 ## CI/CD Pipeline
 
 GitHub Actions automatically runs on every pull request:
 
-1. Start PostgreSQL service
+1. Start PostgreSQL service (for tests)
 2. Install dependencies
 3. Configure test database
-4. Start FastAPI application
+4. Start FastAPI application (S3 disabled)
 5. Run integration tests
-6. Upload test results
+6. Build application artifact
+7. Build custom AMI with Packer
+8. Share AMI with DEMO account
 
 The main branch is protected - PRs must pass all checks before merging.
 
 ## Project Structure
-
-```
-webapp/
-├── .github/
-│   └── workflows/
-│       └── ci.yml              # CI/CD pipeline
-├── app/
-│   ├── database/               # Database connection
-│   ├── models/                 # SQLAlchemy models
-│   ├── routes/                 # API endpoints
-│   ├── schemas/                # Pydantic schemas
-│   ├── auth.py                 # Authentication
-│   ├── config.py               # Configuration
-│   └── main.py                 # Application entry
-├── tests/
-│   ├── conftest.py             # Test fixtures
-│   ├── test_healthy.py         # Health check tests
-│   ├── test_user.py            # User API tests
-│   └── test_product.py         # Product API tests
-├── setup.sh                    # Deployment script (for AMI build)
-└── requirements.txt            # Python dependencies
-```
-
-
-## Assignment 5 Requirements Checklist
-
-### Custom AMI
- Packer configuration for automated builds  
- Application deployed to `/opt/csye6225/webapp/`  
- PostgreSQL installed and configured  
- Virtual environment with dependencies  
- systemd service for auto-start  
- Proper file permissions and ownership  
- Environment variables configured  
- No hardcoded credentials  
-
-### Integration
- Works with Terraform infrastructure  
- Dynamic AMI selection (latest)  
- Multi-account support (DEV/DEMO)  
- Tagged for easy identification  
- Automated builds via CI/CD  
-
