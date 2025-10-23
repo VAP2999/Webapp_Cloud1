@@ -201,7 +201,7 @@ async def delete_product(
     await check_resource_exists(product, "Product")
     await check_resource_ownership(product.owner_user_id, current_user.id, "product")
     
-    # Get all images for this product before deletion
+    # Delete associated images from S3 (if any)
     result = await safe_db_execute(
         db,
         db.execute,
@@ -209,15 +209,14 @@ async def delete_product(
     )
     images = result.scalars().all()
     
-    # Delete all images from S3
     for image in images:
         s3_key = image.s3_bucket_path.replace(f"s3://{s3_service.bucket_name}/", "")
         try:
             await s3_service.delete_image(s3_key)
         except Exception as e:
-            logger.error(f"Failed to delete S3 object {s3_key}: {str(e)}")
-            # Continue with other deletions even if one fails
+            logger.warning(f"Failed to delete S3 object {s3_key}: {str(e)}")
+            # Continue with deletion even if S3 cleanup fails
     
-    # Delete product (this will cascade delete image records from database)
+    # Delete product (cascade deletes image records)
     await safe_db_execute(db, db.delete, product)
     await safe_db_commit(db)
