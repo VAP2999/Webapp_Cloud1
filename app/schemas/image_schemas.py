@@ -13,11 +13,7 @@ class ImageResponse(BaseModel):
     date_created: datetime
     s3_bucket_path: str
     
-    # S3 Object Metadata (as per AWS HeadObject response)
-    content_type: str  # MIME type
-    content_length: int  # Size in bytes
-    etag: Optional[str] = None  # MD5 hash from S3
-    last_modified: Optional[datetime] = None  # From S3
+   
     
     class Config:
         from_attributes = True
