@@ -4,6 +4,8 @@ import os
 import logging
 from typing import Optional
 import uuid
+import time
+from app.services.metrics_service import metrics_service
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +81,9 @@ class S3Service:
                 'ContentType': content_type
             }
         
+        # Start timing for metrics
+        start_time = time.time()
+        
         try:
             # Lazy initialization happens here
             client = self._get_s3_client()
@@ -91,7 +96,11 @@ class S3Service:
                 ServerSideEncryption='AES256'  # Enable server-side encryption
             )
             
-            logger.info(f"Successfully uploaded image to S3: {s3_key}")
+            # Record success metrics
+            duration_ms = (time.time() - start_time) * 1000
+            metrics_service.record_s3_timing("upload", duration_ms)
+            
+            logger.info(f"Successfully uploaded image to S3 in {duration_ms:.2f}ms: {s3_key}")
             
             # Return metadata from S3 response
             # See AWS docs: https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html
@@ -103,7 +112,11 @@ class S3Service:
             }
             
         except (ClientError, BotoCoreError) as e:
-            logger.error(f"Failed to upload image to S3: {str(e)}")
+            # Record error metrics
+            duration_ms = (time.time() - start_time) * 1000
+            metrics_service.record_s3_timing("upload.error", duration_ms)
+            
+            logger.error(f"Failed to upload image to S3 after {duration_ms:.2f}ms: {str(e)}", exc_info=True)
             raise Exception(f"Failed to upload image to S3: {str(e)}")
     
     async def delete_image(self, s3_key: str) -> bool:
@@ -116,6 +129,9 @@ class S3Service:
             logger.warning("S3 delete skipped - S3 is disabled")
             return True
         
+        # Start timing for metrics
+        start_time = time.time()
+        
         try:
             # Lazy initialization happens here
             client = self._get_s3_client()
@@ -124,11 +140,20 @@ class S3Service:
                 Bucket=self.bucket_name,
                 Key=s3_key
             )
-            logger.info(f"Successfully deleted image from S3: {s3_key}")
+            
+            # Record success metrics
+            duration_ms = (time.time() - start_time) * 1000
+            metrics_service.record_s3_timing("delete", duration_ms)
+            
+            logger.info(f"Successfully deleted image from S3 in {duration_ms:.2f}ms: {s3_key}")
             return True
             
         except (ClientError, BotoCoreError) as e:
-            logger.error(f"Failed to delete image from S3: {str(e)}")
+            # Record error metrics
+            duration_ms = (time.time() - start_time) * 1000
+            metrics_service.record_s3_timing("delete.error", duration_ms)
+            
+            logger.error(f"Failed to delete image from S3 after {duration_ms:.2f}ms: {str(e)}", exc_info=True)
             raise Exception(f"Failed to delete image from S3: {str(e)}")
     
     def get_s3_url(self, s3_key: str) -> str:

@@ -70,3 +70,15 @@ S3_BUCKET_NAME = os.getenv('S3_BUCKET_NAME', '')
 
 if S3_ENABLED and not S3_BUCKET_NAME and not TESTING:
     print(" WARNING: S3 is enabled but S3_BUCKET_NAME is not set")
+
+
+# Existing imports and config...
+
+# StatsD Configuration for CloudWatch Metrics
+STATSD_HOST = os.getenv("STATSD_HOST", "localhost")
+STATSD_PORT = int(os.getenv("STATSD_PORT", "8125"))
+STATSD_PREFIX = os.getenv("STATSD_PREFIX", "webapp")
+
+# Logging Configuration
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+LOG_FILE = os.getenv("LOG_FILE", "/var/log/webapp/app.log")

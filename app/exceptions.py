@@ -7,6 +7,9 @@ from typing import Optional, Any, Callable
 from functools import wraps
 import asyncio
 
+import time
+from app.services.metrics_service import metrics_service
+
 # Configure logging
 logging.basicConfig(level=logging.ERROR)
 logger = logging.getLogger(__name__)
@@ -188,3 +191,48 @@ async def check_unique_constraint(existing_resource, field_name: str, resource_t
     """Check for unique constraint violations"""
     if existing_resource:
         raise ConflictError(f"{resource_type} with this {field_name} already exists")
+    
+
+
+
+
+
+# Update your safe_db_execute function:
+async def safe_db_execute(db: AsyncSession, db_func, *args, **kwargs):
+    """Execute database operation with error handling and metrics"""
+    start_time = time.time()
+    try:
+        result = await db_func(*args, **kwargs)
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("execute", duration_ms)
+        return result
+    except (OperationalError, DBAPIError) as e:
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("execute.error", duration_ms)
+        logger.error(f"Database operation failed after {duration_ms:.2f}ms: {str(e)}")
+        raise DatabaseError("Database connection failed")
+    except Exception as e:
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("execute.error", duration_ms)
+        logger.error(f"Unexpected database error after {duration_ms:.2f}ms: {str(e)}", exc_info=True)
+        raise
+
+async def safe_db_commit(db: AsyncSession):
+    """Commit database transaction with error handling and metrics"""
+    start_time = time.time()
+    try:
+        await db.commit()
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("commit", duration_ms)
+    except (OperationalError, DBAPIError) as e:
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("commit.error", duration_ms)
+        await db.rollback()
+        logger.error(f"Database commit failed after {duration_ms:.2f}ms: {str(e)}")
+        raise DatabaseError("Database transaction failed")
+    except Exception as e:
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("commit.error", duration_ms)
+        await db.rollback()
+        logger.error(f"Unexpected commit error after {duration_ms:.2f}ms: {str(e)}", exc_info=True)
+        raise
