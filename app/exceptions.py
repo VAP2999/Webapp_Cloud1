@@ -6,6 +6,8 @@ import logging
 from typing import Optional, Any, Callable
 from functools import wraps
 import asyncio
+from sqlalchemy.ext.asyncio import AsyncSession
+
 
 import time
 from app.services.metrics_service import metrics_service
