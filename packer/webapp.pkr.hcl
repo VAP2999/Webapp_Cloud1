@@ -110,7 +110,7 @@ locals {
 source "amazon-ebs" "webapp-ami" {
   region          = var.aws_region
   ami_name        = local.ami_name
-  ami_description = "Custom AMI for CSYE6225 - Assignment 6 - RDS + S3"
+  ami_description = "Custom AMI for CSYE6225 - Assignment 7 - RDS + S3 + CloudWatch"
   ami_regions     = [var.aws_region]
   ami_users       = var.demo_account_id != "" ? [var.demo_account_id] : []
 
@@ -135,7 +135,7 @@ source "amazon-ebs" "webapp-ami" {
     Created_at    = local.timestamp
     Environment   = "dev"
     Application   = "csye6225-webapp"
-    Assignment    = "6"
+    Assignment    = "7"
     Base_AMI_ID   = data.amazon-ami.ubuntu.id
     Base_AMI_Name = data.amazon-ami.ubuntu.name
   }
@@ -164,6 +164,12 @@ build {
   provisioner "file" {
     source      = "webapp.service"
     destination = "/tmp/webapp.service"
+  }
+
+  # Upload CloudWatch configuration (NEW for Assignment 7)
+  provisioner "file" {
+    source      = "cloudwatch-config.json"
+    destination = "/tmp/cloudwatch-config.json"
   }
 
   # Upload and run the setup script

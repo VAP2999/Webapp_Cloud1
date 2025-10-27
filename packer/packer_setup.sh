@@ -1,13 +1,11 @@
 #!/bin/bash
 
-
-
 # Exit on any error
 set -e
 
 echo "=========================================="
 echo "Starting CSYE6225 Web Application Setup"
-echo "Assignment 6 - NO LOCAL DATABASE"
+echo "Assignment 7 - WITH CLOUDWATCH AGENT"
 echo "=========================================="
 
 # Debug environment variables
@@ -32,22 +30,23 @@ if [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ] || [ -z "$DB_NAME" ] || [ -z "$DB_
 fi
 
 # Update system packages
-echo "[1/6] Updating system packages..."
+echo "[1/7] Updating system packages..."
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
 
 # Install required dependencies (NO POSTGRESQL!)
-echo "[2/6] Installing dependencies..."
+echo "[2/7] Installing dependencies..."
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
     python3 \
     python3-pip \
     python3-venv \
-    unzip
+    unzip \
+    wget
 
 echo "✓ Dependencies installed (PostgreSQL NOT installed - using RDS)"
 
 # Create application user and group
-echo "[3/6] Creating csye6225 user and group..."
+echo "[3/7] Creating csye6225 user and group..."
 # Create group if it doesn't exist
 if ! getent group csye6225 > /dev/null 2>&1; then
     sudo groupadd csye6225
@@ -61,7 +60,7 @@ if ! id -u csye6225 > /dev/null 2>&1; then
 fi
 
 # Setup application directory and files
-echo "[4/6] Setting up application..."
+echo "[4/7] Setting up application..."
 # Create application directory
 sudo mkdir -p /opt/csye6225/webapp
 sudo mkdir -p /var/log/csye6225
@@ -86,7 +85,7 @@ else
 fi
 
 # Create .env file with RDS database configuration
-echo "[5/6] Creating .env file with RDS credentials..."
+echo "[5/7] Creating .env file with RDS credentials..."
 sudo bash -c "cat > /opt/csye6225/webapp/.env" <<EOF
 # Database Configuration (RDS)
 DB_HOST=${DB_HOST}
@@ -140,7 +139,7 @@ echo "✓ Application setup completed"
 echo "✓ Application owned by csye6225:csye6225 (non-privileged user)"
 
 # Setup systemd service
-echo "[6/6] Configuring systemd service..."
+echo "[6/7] Configuring systemd service..."
 sudo cp /tmp/webapp.service /etc/systemd/system/webapp.service
 
 # Set correct permissions
@@ -154,10 +153,47 @@ sudo systemctl enable webapp.service
 
 echo "✓ Systemd service configured and enabled"
 
+# Install and configure CloudWatch Agent
+echo "[7/7] Installing CloudWatch Unified Agent..."
+
+# Download CloudWatch agent
+cd /tmp
+wget -q https://amazoncloudwatch-agent.s3.amazonaws.com/debian/amd64/latest/amazon-cloudwatch-agent.deb
+
+# Install CloudWatch agent
+sudo dpkg -i -E ./amazon-cloudwatch-agent.deb
+
+# Verify installation
+if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
+    echo "✓ CloudWatch agent installed successfully"
+else
+    echo "ERROR: CloudWatch agent installation failed!"
+    exit 1
+fi
+
+# Copy CloudWatch configuration
+sudo mkdir -p /opt/aws/amazon-cloudwatch-agent/etc
+sudo cp /tmp/cloudwatch-config.json /opt/aws/amazon-cloudwatch-agent/etc/cloudwatch-config.json
+sudo chmod 644 /opt/aws/amazon-cloudwatch-agent/etc/cloudwatch-config.json
+
+echo "✓ CloudWatch agent configuration copied"
+
+# Enable CloudWatch agent to start on boot (but don't start it yet)
+# It will be started by user data script with proper configuration
+sudo systemctl enable amazon-cloudwatch-agent
+
+echo "✓ CloudWatch agent enabled to start on boot"
+
+# Clean up CloudWatch agent installer
+rm -f /tmp/amazon-cloudwatch-agent.deb
+
+echo "✓ CloudWatch agent setup completed"
+
 # Clean up
 echo "Cleaning up temporary files..."
 sudo rm -f /tmp/webapp.zip
 sudo rm -f /tmp/webapp.service
+sudo rm -f /tmp/cloudwatch-config.json
 
 # Remove git if installed (assignment requirement)
 if command -v git &> /dev/null; then
@@ -172,6 +208,7 @@ echo "=========================================="
 echo "✓ User: csye6225 (non-privileged, nologin)"
 echo "✓ Application directory: /opt/csye6225/webapp"
 echo "✓ Service: webapp.service (enabled)"
+echo "✓ CloudWatch Agent: installed and enabled"
 echo "✓ Database: RDS at ${DB_HOST}"
 echo "✓ S3 Bucket: ${S3_BUCKET_NAME}"
 echo "✓ NO LOCAL PostgreSQL installed"
@@ -180,5 +217,6 @@ echo "DEBUG: Final verification..."
 echo "✓ .env file exists: $([ -f /opt/csye6225/webapp/.env ] && echo 'YES' || echo 'NO')"
 echo "✓ .env file size: $(stat -c%s /opt/csye6225/webapp/.env) bytes"
 echo "✓ Service file exists: $([ -f /etc/systemd/system/webapp.service ] && echo 'YES' || echo 'NO')"
+echo "✓ CloudWatch config exists: $([ -f /opt/aws/amazon-cloudwatch-agent/etc/cloudwatch-config.json ] && echo 'YES' || echo 'NO')"
 echo "✓ PostgreSQL installed: $(command -v psql &> /dev/null && echo 'YES (ERROR!)' || echo 'NO (Correct)')"
 echo "=========================================="
