@@ -1,7 +1,33 @@
 import logging
 import logging.handlers
 import os
+import json
+from datetime import datetime
 from app.config import LOG_LEVEL, LOG_FILE
+
+class JsonFormatter(logging.Formatter):
+    """Custom formatter to output logs in JSON format"""
+    
+    def format(self, record):
+        log_data = {
+            "timestamp": datetime.utcfromtimestamp(record.created).isoformat() + "Z",
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            "module": record.module,
+            "function": record.funcName,
+            "line": record.lineno
+        }
+        
+        # Add exception info if present
+        if record.exc_info:
+            log_data["exception"] = self.formatException(record.exc_info)
+        
+        # Add extra fields if present
+        if hasattr(record, 'extra_fields'):
+            log_data.update(record.extra_fields)
+        
+        return json.dumps(log_data)
 
 def setup_logging():
     """Configure application logging to file and console"""
@@ -21,7 +47,7 @@ def setup_logging():
     # Remove existing handlers
     root_logger.handlers.clear()
     
-    # Console handler for development
+    # Console handler for development (human-readable)
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
     console_formatter = logging.Formatter(
@@ -31,7 +57,7 @@ def setup_logging():
     console_handler.setFormatter(console_formatter)
     root_logger.addHandler(console_handler)
     
-    # File handler for CloudWatch (with rotation)
+    # File handler for CloudWatch (JSON format with rotation)
     try:
         file_handler = logging.handlers.RotatingFileHandler(
             LOG_FILE,
@@ -39,11 +65,8 @@ def setup_logging():
             backupCount=5
         )
         file_handler.setLevel(logging.INFO)
-        file_formatter = logging.Formatter(
-            '%(asctime)s - %(name)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
-        file_handler.setFormatter(file_formatter)
+        json_formatter = JsonFormatter()
+        file_handler.setFormatter(json_formatter)
         root_logger.addHandler(file_handler)
         logging.info(f"Logging configured. Writing to {LOG_FILE}")
     except Exception as e:
