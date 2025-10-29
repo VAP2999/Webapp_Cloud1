@@ -28,12 +28,20 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             # Calculate duration in milliseconds
             duration_ms = (time.time() - start_time) * 1000
             
-            # Log response
-            logger.info(
+            # Create log message
+            log_message = (
                 f"Request completed: {method} {path} - "
                 f"Status: {response.status_code} - "
                 f"Duration: {duration_ms:.2f}ms"
             )
+            
+            # Log with appropriate level based on status code
+            if response.status_code >= 500:
+                logger.error(log_message)
+            elif response.status_code >= 400:
+                logger.warning(log_message)
+            else:
+                logger.info(log_message)
             
             # Send metrics (count and timing)
             metrics_service.increment_api_call(path, method)
