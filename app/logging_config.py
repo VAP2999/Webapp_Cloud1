@@ -6,7 +6,7 @@ from datetime import datetime
 from app.config import LOG_LEVEL, LOG_FILE
 
 class JsonFormatter(logging.Formatter):
-    """Custom formatter to output logs in JSON format"""
+    """Custom formatter to logs in JSON format"""
     
     def format(self, record):
         log_data = {
