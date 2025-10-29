@@ -20,9 +20,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 
 # Logging
-StandardOutput=append:/var/log/csye6225/webapp_output.log
-StandardError=append:/var/log/csye6225/webapp_error.log
+
 SyslogIdentifier=webapp
+
 
 [Install]
 WantedBy=multi-user.target
