@@ -69,10 +69,7 @@ async def health_check(request: Request, db: AsyncSession = Depends(get_db)):
                 'event': 'health_check_db_unavailable',
                 'endpoint': '/healthz',
                 'error': str(e),
-                'exception': {
-                    'type': type(e).__name__,
-                    'message': str(e)
-                }
+                
             }},
             exc_info=True
         )
