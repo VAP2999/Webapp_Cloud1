@@ -2,6 +2,7 @@ import logging
 from typing import Any, Dict, Optional
 from fastapi import HTTPException, status
 from functools import wraps
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,6 @@ class NotFoundError(AppException):
             detail=detail,
             event="resource_not_found"
         )
-        # Add WARNING logging
         logger.warning(
             f"Resource not found: {detail}",
             extra={'extra_fields': {
@@ -47,7 +47,6 @@ class AuthorizationError(AppException):
             detail=detail,
             event="authorization_error"
         )
-        # Add WARNING logging
         logger.warning(
             f"Authorization failed: {detail}",
             extra={'extra_fields': {
@@ -65,7 +64,6 @@ class ValidationError(AppException):
             detail=detail,
             event="validation_error"
         )
-        # Add WARNING logging
         logger.warning(
             f"Validation error: {detail}",
             extra={'extra_fields': {
@@ -83,7 +81,6 @@ class ConflictError(AppException):
             detail=detail,
             event="conflict_error"
         )
-        # Add WARNING logging
         logger.warning(
             f"Conflict error: {detail}",
             extra={'extra_fields': {
@@ -101,7 +98,6 @@ class ServiceUnavailableError(AppException):
             detail=detail,
             event="service_unavailable"
         )
-        # This stays as ERROR since it's a 503
         logger.error(
             f"Service unavailable: {detail}",
             extra={'extra_fields': {
@@ -131,16 +127,33 @@ async def check_unique_constraint(existing_resource, field_name: str, resource_n
 
 
 async def safe_db_execute(db, method, *args, **kwargs):
-    """Execute database operation with proper error logging"""
+    """Execute database operation with proper error logging and timing metrics"""
+    from app.services.metrics_service import metrics_service
+    
+    start_time = time.time()
+    operation = method.__name__ if hasattr(method, '__name__') else 'query'
+    
     try:
-        return await method(*args, **kwargs)
+        result = await method(*args, **kwargs)
+        
+        # Record DB timing for successful operations
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing(operation, duration_ms)
+        
+        return result
+        
     except Exception as e:
+        # Record timing even on error
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing(f"{operation}.error", duration_ms)
+        
         logger.error(
-            f"Database operation failed: {method.__name__}",
+            f"Database operation failed: {operation} after {duration_ms:.2f}ms",
             extra={'extra_fields': {
                 'event': 'database_error',
-                'operation': method.__name__,
+                'operation': operation,
                 'status_code': 503,
+                'duration_ms': duration_ms,
                 'error': str(e)
             }},
             exc_info=True
@@ -149,16 +162,31 @@ async def safe_db_execute(db, method, *args, **kwargs):
 
 
 async def safe_db_commit(db):
-    """Commit database transaction with proper error logging"""
+    """Commit database transaction with proper error logging and timing metrics"""
+    from app.services.metrics_service import metrics_service
+    
+    start_time = time.time()
+    
     try:
         await db.commit()
+        
+        # Record commit timing
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("commit", duration_ms)
+        
     except Exception as e:
         await db.rollback()
+        
+        # Record error timing
+        duration_ms = (time.time() - start_time) * 1000
+        metrics_service.record_db_timing("commit.error", duration_ms)
+        
         logger.error(
-            "Database commit failed",
+            f"Database commit failed after {duration_ms:.2f}ms",
             extra={'extra_fields': {
                 'event': 'database_commit_error',
                 'status_code': 503,
+                'duration_ms': duration_ms,
                 'error': str(e)
             }},
             exc_info=True
@@ -176,10 +204,8 @@ def handle_route_exceptions(func):
             result = await func(*args, **kwargs)
             return result
         except HTTPException:
-            # Just re-raise - logging happens at the source
             raise
         except Exception as e:
-            # Only log truly unexpected exceptions
             logger.error(
                 f"Unexpected error in {func.__name__}: {str(e)}",
                 extra={'extra_fields': {
