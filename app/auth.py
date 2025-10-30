@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError, OperationalError
+from sqlalchemy.exc import SQLAlchemyError, OperationalError, DBAPIError
 import bcrypt
 import secrets
 from app.database.connection import get_db
@@ -59,34 +59,52 @@ async def get_current_user(
         # Re-raise HTTP exceptions (like 401) as-is
         raise
         
-    except (SQLAlchemyError, OperationalError) as e:
-        # Database errors are server errors - ERROR level
-        logger.error(
-            f"Database error during authentication: {str(e)}",
-            extra={'extra_fields': {
-                'event': 'auth_database_error',
-                'username': credentials.username,
-                'status_code': 503
-            }},
-            exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Service temporarily unavailable"
+    except Exception as e:
+        # Check if it's a database-related error
+        # This includes SQLAlchemyError, OperationalError, TimeoutError from DB, etc.
+        error_str = str(e).lower()
+        error_type = type(e).__name__
+        
+        # Database errors: connection issues, timeouts, operational errors
+        is_db_error = (
+            isinstance(e, (SQLAlchemyError, OperationalError, DBAPIError)) or
+            error_type in ['TimeoutError', 'CancelledError'] or
+            'connection' in error_str or
+            'timeout' in error_str or
+            'database' in error_str or
+            'asyncpg' in error_str or
+            'psycopg' in error_str
         )
         
-    except Exception as e:
-        # Unexpected errors - ERROR level
-        logger.error(
-            f"Unexpected error during authentication: {str(e)}",
-            extra={'extra_fields': {
-                'event': 'auth_unexpected_error',
-                'username': credentials.username,
-                'status_code': 500
-            }},
-            exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error"
-        )
+        if is_db_error:
+            # Database/connection errors - ERROR level, return 503
+            logger.error(
+                f"Database error during authentication: {str(e)}",
+                extra={'extra_fields': {
+                    'event': 'auth_database_error',
+                    'username': credentials.username,
+                    'status_code': 503,
+                    'error_type': error_type
+                }},
+                exc_info=True
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Service temporarily unavailable"
+            )
+        else:
+            # Other unexpected errors - ERROR level, return 500
+            logger.error(
+                f"Unexpected error during authentication: {str(e)}",
+                extra={'extra_fields': {
+                    'event': 'auth_unexpected_error',
+                    'username': credentials.username,
+                    'status_code': 500,
+                    'error_type': error_type
+                }},
+                exc_info=True
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Internal server error"
+            )
