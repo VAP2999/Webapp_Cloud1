@@ -4,12 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from app.database.connection import get_db
-from app.models.product import Product
-from app.models.image import Image  # ADD THIS IMPORT
 from app.models.user import User
-from app.schemas.product_schemas import ProductCreate, ProductUpdate, ProductResponse
-from app.auth import get_current_user
-from app.services.s3_service import s3_service  # ADD THIS IMPORT
+from app.schemas.user_schemas import UserCreate, UserUpdate, UserResponse
+from app.auth import hash_password, get_current_user
 from app.exceptions import (
     handle_route_exceptions,
     safe_db_execute,
@@ -18,231 +15,118 @@ from app.exceptions import (
     check_resource_ownership,
     check_unique_constraint,
     ConflictError,
-    NotFoundError,
-    AuthorizationError
+    AuthorizationError,
+    ValidationError
 )
 from datetime import datetime, timezone
-import logging  # ADD THIS IMPORT
+import logging
 
-logger = logging.getLogger(__name__)  # ADD THIS LINE
-router = APIRouter(prefix="/v1/product", tags=["products"])
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/user", tags=["users"])
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=ProductResponse)
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
 @handle_route_exceptions
-async def create_product(
-    product_data: ProductCreate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Create a new product"""
+async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
+    """Create a new user account"""
     
-    # Check if SKU already exists
-    existing_product = await safe_db_execute(
+    # Check if user already exists
+    existing_user = await safe_db_execute(
         db,
         db.execute,
-        select(Product).where(Product.sku == product_data.sku)
+        select(User).where(User.email == user_data.username)
     )
-    await check_unique_constraint(existing_product.scalar_one_or_none(), "SKU", "Product")
+    await check_unique_constraint(existing_user.scalar_one_or_none(), "email", "User")
     
-    # Create new product
-    db_product = Product(
-        name=product_data.name,
-        description=product_data.description,
-        sku=product_data.sku,
-        manufacturer=product_data.manufacturer,
-        quantity=product_data.quantity,
-        owner_user_id=current_user.id
+    # Hash the password
+    hashed_password = hash_password(user_data.password)
+    
+    # Create new user
+    db_user = User(
+        email=user_data.username,
+        password=hashed_password,
+        first_name=user_data.first_name,
+        last_name=user_data.last_name
     )
     
-    db.add(db_product)
+    db.add(db_user)
     
     try:
         await safe_db_commit(db)
-        await db.refresh(db_product)
+        await db.refresh(db_user)
     except Exception as e:
         # Handle IntegrityError specifically for unique constraint
         if "duplicate key" in str(e).lower() or isinstance(e.__cause__, IntegrityError):
-            raise ConflictError("Product with this SKU already exists")
+            raise ConflictError("User with this email already exists")
         raise
     
-    return db_product
-
-@router.get("/{product_id}", response_model=ProductResponse)
-@handle_route_exceptions
-async def get_product(
-    product_id: int = Path(..., gt=0, description="Product ID must be a positive integer"),
-    db: AsyncSession = Depends(get_db)
-):
-    """Get a specific product - public endpoint"""
-    
-    result = await safe_db_execute(
-        db,
-        db.execute,
-        select(Product).where(Product.id == product_id)
+    logger.info(
+        f"User created successfully: {db_user.id}",
+        extra={'extra_fields': {
+            'event': 'user_created',
+            'user_id': db_user.id,
+            'email': db_user.email
+        }}
     )
-    product = result.scalar_one_or_none()
     
-    await check_resource_exists(product, "Product")
-    
-    return product
+    # Return response
+    return UserResponse(
+        id=db_user.id,
+        username=db_user.email,
+        first_name=db_user.first_name,
+        last_name=db_user.last_name,
+        account_created=db_user.account_created,
+        account_updated=db_user.account_updated
+    )
 
-@router.put("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.get("/{userId}", response_model=UserResponse)
 @handle_route_exceptions
-async def update_product_put(
-    product_id: int,
-    product_update: ProductCreate,
+async def get_user_info(
+    userId: int = Path(..., gt=0, description="User ID must be a positive integer"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Update a product (PUT - full update)"""
+    """Get user account information"""
     
-    # Get product
-    result = await safe_db_execute(
-        db,
-        db.execute,
-        select(Product).where(Product.id == product_id)
+    # Check authorization - users can only access their own information
+    await check_resource_ownership(userId, current_user.id, "user information")
+    
+    return UserResponse(
+        id=current_user.id,
+        username=current_user.email,
+        first_name=current_user.first_name,
+        last_name=current_user.last_name,
+        account_created=current_user.account_created,
+        account_updated=current_user.account_updated
     )
-    product = result.scalar_one_or_none()
+
+@router.put("/{userId}", status_code=status.HTTP_204_NO_CONTENT)
+@handle_route_exceptions
+async def update_user_info(
+    userId: int,
+    user_update: UserUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Update user's account information"""
     
-    await check_resource_exists(product, "Product")
-    await check_resource_ownership(product.owner_user_id, current_user.id, "product")
+    # Check authorization
+    await check_resource_ownership(userId, current_user.id, "user information")
     
-    # Check if new SKU conflicts with existing products (excluding current product)
-    if product_update.sku != product.sku:
-        existing_product = await safe_db_execute(
-            db,
-            db.execute,
-            select(Product).where(Product.sku == product_update.sku, Product.id != product_id)
-        )
-        await check_unique_constraint(existing_product.scalar_one_or_none(), "SKU", "Product")
+    if user_update.username is not None and user_update.username != current_user.email:
+        raise ValidationError("Username cannot be changed")
     
     # Update all fields
-    product.name = product_update.name
-    product.description = product_update.description
-    product.sku = product_update.sku
-    product.manufacturer = product_update.manufacturer
-    product.quantity = product_update.quantity
-    product.date_last_updated = datetime.now(timezone.utc)
+    current_user.first_name = user_update.first_name
+    current_user.last_name = user_update.last_name
+    current_user.password = hash_password(user_update.password)
+    current_user.account_updated = datetime.now(timezone.utc)
     
     await safe_db_commit(db)
-
-@router.patch("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-@handle_route_exceptions
-async def update_product_patch(
-    product_id: int,
-    product_update: ProductUpdate,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Update a product (PATCH - partial update)"""
-
-    update_fields = [
-        product_update.name,
-        product_update.description, 
-        product_update.sku,
-        product_update.manufacturer,
-        product_update.quantity
-    ]
     
-    if all(field is None for field in update_fields):
-        from app.exceptions import ValidationError
-        raise ValidationError("At least one field must be provided for patch update")
-    
-    # Get product
-    result = await safe_db_execute(
-        db,
-        db.execute,
-        select(Product).where(Product.id == product_id)
+    logger.info(
+        f"User updated successfully: {userId}",
+        extra={'extra_fields': {
+            'event': 'user_updated',
+            'user_id': userId
+        }}
     )
-    product = result.scalar_one_or_none()
-    
-    await check_resource_exists(product, "Product")
-    await check_resource_ownership(product.owner_user_id, current_user.id, "product")
-    
-    # Check if new SKU conflicts with existing products (excluding current product)
-    if product_update.sku and product_update.sku != product.sku:
-        existing_product = await safe_db_execute(
-            db,
-            db.execute,
-            select(Product).where(Product.sku == product_update.sku, Product.id != product_id)
-        )
-        await check_unique_constraint(existing_product.scalar_one_or_none(), "SKU", "Product")
-    
-    # Update only provided fields
-    if product_update.name is not None:
-        product.name = product_update.name
-    if product_update.description is not None:
-        product.description = product_update.description
-    if product_update.sku is not None:
-        product.sku = product_update.sku
-    if product_update.manufacturer is not None:
-        product.manufacturer = product_update.manufacturer
-    if product_update.quantity is not None:
-        product.quantity = product_update.quantity
-    
-    product.date_last_updated = datetime.now(timezone.utc)
-    
-    await safe_db_commit(db)
-
-@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-@handle_route_exceptions
-async def delete_product(
-    product_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """
-    Delete a product.
-    
-    As per Assignment 6:
-    - When deleting a product, associated images must be deleted from S3
-    - Image records are cascade deleted from database
-    
-    This endpoint handles both scenarios:
-    1. Test environment (S3 disabled): Only deletes from database
-    2. Production (S3 enabled): Deletes from both S3 and database
-    """
-    
-    # Get product
-    result = await safe_db_execute(
-        db,
-        db.execute,
-        select(Product).where(Product.id == product_id)
-    )
-    product = result.scalar_one_or_none()
-    
-    await check_resource_exists(product, "Product")
-    await check_resource_ownership(product.owner_user_id, current_user.id, "product")
-    
-    # Get all images for this product
-    result = await safe_db_execute(
-        db,
-        db.execute,
-        select(Image).where(Image.product_id == product_id)
-    )
-    images = result.scalars().all()
-    
-    # Delete images from S3 (only if S3 is enabled and images exist)
-    if images and s3_service.enabled:
-        logger.info(f"Deleting {len(images)} images from S3 for product {product_id}")
-        
-        for image in images:
-            # Extract S3 key from s3_bucket_path
-            s3_key = image.s3_bucket_path.replace(f"s3://{s3_service.bucket_name}/", "")
-            
-            try:
-                await s3_service.delete_image(s3_key)
-                logger.info(f"Deleted S3 object: {s3_key}")
-            except Exception as e:
-                # Log error but continue - don't fail the entire deletion
-                logger.warning(f"Failed to delete S3 object {s3_key}: {str(e)}")
-    
-    elif images and not s3_service.enabled:
-        # S3 disabled (test mode) - just log and continue
-        logger.info(f"S3 disabled - skipping deletion of {len(images)} images for product {product_id}")
-    
-    # Delete product from database (cascade will delete image records)
-    await safe_db_execute(db, db.delete, product)
-    await safe_db_commit(db)
-    
-    logger.info(f"Successfully deleted product {product_id}")
