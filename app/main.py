@@ -14,6 +14,13 @@ from app.middleware.metrics_middleware import MetricsMiddleware
 from app.logging_config import setup_logging
 import uvicorn
 
+from fastapi import Request, status
+from fastapi.responses import JSONResponse
+import logging
+
+
+
+
 # Setup logging FIRST
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -60,6 +67,25 @@ async def startup():
 async def shutdown():
     """Cleanup on shutdown"""
     logger.info("Application shutdown")
+
+
+@app.middleware("http")
+async def log_unauthorized_requests(request: Request, call_next):
+    response = await call_next(request)
+    
+    # Log 401s that happen before route handlers
+    if response.status_code == 401 and not request.headers.get("Authorization"):
+        logger.warning(
+            "Authentication failed: No credentials provided",
+            extra={'extra_fields': {
+                'event': 'authentication_failed',
+                'reason': 'no_credentials',
+                'status_code': 401,
+                'path': request.url.path
+            }}
+        )
+    
+    return response
 
 if __name__ == "__main__":
     logger.info(f"Starting application on port {APP_PORT}")
