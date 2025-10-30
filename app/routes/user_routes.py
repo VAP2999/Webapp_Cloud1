@@ -19,6 +19,9 @@ from app.exceptions import (
     ValidationError
 )
 from datetime import datetime, timezone
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/user", tags=["users"])
 
@@ -57,6 +60,15 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
             raise ConflictError("User with this email already exists")
         raise
     
+    logger.info(
+        f"User created successfully: {db_user.id}",
+        extra={'extra_fields': {
+            'event': 'user_created',
+            'user_id': db_user.id,
+            'email': db_user.email
+        }}
+    )
+    
     # Return response
     return UserResponse(
         id=db_user.id,
@@ -66,7 +78,6 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
         account_created=db_user.account_created,
         account_updated=db_user.account_updated
     )
-
 @router.get("/{userId}", response_model=UserResponse)
 @handle_route_exceptions
 async def get_user_info(
