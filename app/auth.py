@@ -1,4 +1,5 @@
 from fastapi import Depends, HTTPException, status
+from fastapi import Request
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select

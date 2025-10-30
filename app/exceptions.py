@@ -50,6 +50,15 @@ class ValidationError(AppException):
             event="validation_error"
         )
 
+        logger.warning(
+            f"Validation error: {detail}",
+            extra={'extra_fields': {
+                'event': 'validation_error',
+                'status_code': 400,
+                'detail': detail
+            }}
+        )
+
 
 class ConflictError(AppException):
     def __init__(self, detail: str):
@@ -57,6 +66,15 @@ class ConflictError(AppException):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=detail,
             event="conflict_error"
+        )
+
+        logger.warning(
+            f"Conflict error: {detail}",
+            extra={'extra_fields': {
+                'event': 'conflict_error',
+                'status_code': 400,
+                'detail': detail
+            }}
         )
 
 
