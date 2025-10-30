@@ -71,17 +71,19 @@ async def shutdown():
 
 @app.middleware("http")
 async def log_unauthorized_requests(request: Request, call_next):
+    """Log 401 responses when no Authorization header is provided"""
     response = await call_next(request)
     
-    # Log 401s that happen before route handlers
+    # Log 401s that happen before route handlers (missing auth)
     if response.status_code == 401 and not request.headers.get("Authorization"):
         logger.warning(
-            "Authentication failed: No credentials provided",
+            f"Authentication failed: No credentials provided for {request.method} {request.url.path}",
             extra={'extra_fields': {
                 'event': 'authentication_failed',
                 'reason': 'no_credentials',
-                'status_code': 401,
-                'path': request.url.path
+                'method': request.method,
+                'path': request.url.path,
+                'status_code': 401
             }}
         )
     
