@@ -69,57 +69,48 @@ class ServiceUnavailableError(AppException):
         )
 
 
-def log_exception_with_context(
-    exc: Exception,
-    endpoint: str,
-    message: str,
-    event: str,
-    status_code: int,
-    extra_data: Optional[Dict[str, Any]] = None
-):
-    """
-    Log exception with full context and traceback in structured format
-    """
-    exc_type, exc_value, exc_traceback = sys.exc_info()
-    
-    log_data = {
-        "message": message,
-        "event": event,
-        "endpoint": endpoint,
-        "status_code": status_code,
-        "error": str(exc),
-        "exception": {
-            "type": exc_type.__name__ if exc_type else type(exc).__name__,
-            "message": str(exc),
-            "traceback": ''.join(traceback.format_exception(exc_type, exc_value, exc_traceback))
-        }
-    }
-    
-    if extra_data:
-        log_data.update(extra_data)
-    
-    logger.error(
-        message,
-        extra={'extra_fields': log_data},
-        exc_info=True
-    )
-
-
 async def check_resource_exists(resource, resource_name: str):
     """Check if resource exists, raise NotFoundError if not"""
     if resource is None:
+        logger.warning(
+            f"{resource_name} not found",
+            extra={'extra_fields': {
+                'event': 'resource_not_found',
+                'resource': resource_name,
+                'status_code': 404
+            }}
+        )
         raise NotFoundError(f"{resource_name} not found")
 
 
 async def check_resource_ownership(resource_owner_id: int, current_user_id: int, resource_type: str):
     """Check if user owns the resource, raise AuthorizationError if not"""
     if resource_owner_id != current_user_id:
+        logger.warning(
+            f"Authorization failed: user {current_user_id} attempted to access {resource_type}",
+            extra={'extra_fields': {
+                'event': 'authorization_failed',
+                'user_id': current_user_id,
+                'resource_owner_id': resource_owner_id,
+                'resource_type': resource_type,
+                'status_code': 403
+            }}
+        )
         raise AuthorizationError(f"You don't have permission to access this {resource_type}")
 
 
 async def check_unique_constraint(existing_resource, field_name: str, resource_name: str):
     """Check if resource already exists, raise ConflictError if it does"""
     if existing_resource is not None:
+        logger.warning(
+            f"Duplicate {field_name} attempted for {resource_name}",
+            extra={'extra_fields': {
+                'event': 'duplicate_resource',
+                'field': field_name,
+                'resource': resource_name,
+                'status_code': 400
+            }}
+        )
         raise ConflictError(f"{resource_name} with this {field_name} already exists")
 
 
@@ -128,13 +119,15 @@ async def safe_db_execute(db, method, *args, **kwargs):
     try:
         return await method(*args, **kwargs)
     except Exception as e:
-        log_exception_with_context(
-            exc=e,
-            endpoint="database_operation",
-            message=f"Database operation failed: {method.__name__}",
-            event="database_error",
-            status_code=503,
-            extra_data={"operation": method.__name__}
+        logger.error(
+            f"Database operation failed: {method.__name__}",
+            extra={'extra_fields': {
+                'event': 'database_error',
+                'operation': method.__name__,
+                'status_code': 503,
+                'error': str(e)
+            }},
+            exc_info=True
         )
         raise ServiceUnavailableError("Database connection failed")
 
@@ -145,12 +138,14 @@ async def safe_db_commit(db):
         await db.commit()
     except Exception as e:
         await db.rollback()
-        log_exception_with_context(
-            exc=e,
-            endpoint="database_commit",
-            message="Database commit failed",
-            event="database_commit_error",
-            status_code=503
+        logger.error(
+            "Database commit failed",
+            extra={'extra_fields': {
+                'event': 'database_commit_error',
+                'status_code': 503,
+                'error': str(e)
+            }},
+            exc_info=True
         )
         raise ServiceUnavailableError("Database connection failed")
 
@@ -161,53 +156,23 @@ def handle_route_exceptions(func):
     """
     @wraps(func)
     async def wrapper(*args, **kwargs):
-        # Extract endpoint info from function
-        endpoint = f"{func.__module__}.{func.__name__}"
-        
         try:
-            # Log incoming request
-            logger.info(
-                f"Request received: {func.__name__}",
-                extra={'extra_fields': {
-                    'event': 'request_start',
-                    'endpoint': endpoint
-                }}
-            )
-            
             result = await func(*args, **kwargs)
-            
-            # Log successful completion
-            logger.debug(
-                f"Request completed successfully: {func.__name__}",
-                extra={'extra_fields': {
-                    'event': 'request_success',
-                    'endpoint': endpoint
-                }}
-            )
-            
             return result
-            
-        except AppException as e:
-            # Our custom exceptions - log with context
-            log_exception_with_context(
-                exc=e,
-                endpoint=endpoint,
-                message=f"{e.event}: {e.detail}",
-                event=e.event,
-                status_code=e.status_code,
-                extra_data=e.extra_data
-            )
+        except HTTPException:
+            # Just re-raise - logging happens at the source
             raise
-            
         except Exception as e:
-            # Unexpected exceptions - log with full details
-            log_exception_with_context(
-                exc=e,
-                endpoint=endpoint,
-                message=f"Unexpected error in {func.__name__}: {str(e)}",
-                event="unexpected_error",
-                status_code=500,
-                extra_data={"function": func.__name__}
+            # Only log truly unexpected exceptions
+            logger.error(
+                f"Unexpected error in {func.__name__}: {str(e)}",
+                extra={'extra_fields': {
+                    'event': 'unexpected_error',
+                    'endpoint': f"{func.__module__}.{func.__name__}",
+                    'status_code': 500,
+                    'error': str(e)
+                }},
+                exc_info=True
             )
             raise HTTPException(
                 status_code=500,

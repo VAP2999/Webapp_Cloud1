@@ -9,7 +9,7 @@
 
 A production-ready RESTful API built with FastAPI that handles user accounts, product management, and image uploads. The application runs on AWS infrastructure with RDS for database, S3 for image storage, and includes comprehensive testing, CI/CD automation, and automated deployment.
 
-## What's New in Assignment 6
+## What's New in Assignment 7
 
 - **Cloud-Native Storage**: AWS S3 integration for product images
 - **Managed Database**: RDS PostgreSQL (no more local database!)

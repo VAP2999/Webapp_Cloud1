@@ -39,6 +39,14 @@ async def get_current_user(
         
         # Check if user exists and password is correct
         if user is None or not verify_password(credentials.password, user.password):
+            logger.warning(
+                f"Authentication failed for user: {credentials.username}",
+                extra={'extra_fields': {
+                    'event': 'authentication_failed',
+                    'username': credentials.username,
+                    'status_code': 401
+                }}
+            )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid credentials",
@@ -52,16 +60,32 @@ async def get_current_user(
         raise
         
     except (SQLAlchemyError, OperationalError) as e:
-        # Database errors return 503 - this maintains backward compatibility
-        logger.error(f"Database error during authentication: {str(e)}", exc_info=True)
+        # Database errors are server errors - ERROR level
+        logger.error(
+            f"Database error during authentication: {str(e)}",
+            extra={'extra_fields': {
+                'event': 'auth_database_error',
+                'username': credentials.username,
+                'status_code': 503
+            }},
+            exc_info=True
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service temporarily unavailable"
         )
         
     except Exception as e:
-        # Unexpected errors - log and return 500
-        logger.error(f"Unexpected error during authentication: {str(e)}", exc_info=True)
+        # Unexpected errors - ERROR level
+        logger.error(
+            f"Unexpected error during authentication: {str(e)}",
+            extra={'extra_fields': {
+                'event': 'auth_unexpected_error',
+                'username': credentials.username,
+                'status_code': 500
+            }},
+            exc_info=True
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error"

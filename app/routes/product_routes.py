@@ -20,8 +20,7 @@ from app.exceptions import (
     ConflictError,
     NotFoundError,
     AuthorizationError,
-    ValidationError,
-    log_exception_with_context
+    ValidationError
 )
 from datetime import datetime, timezone
 import logging

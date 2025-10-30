@@ -17,8 +17,7 @@ from app.exceptions import (
     check_resource_ownership,
     NotFoundError,
     AuthorizationError,
-    ValidationError,
-    log_exception_with_context
+    ValidationError
 )
 import logging
 
@@ -115,18 +114,7 @@ async def upload_image(
             }}
         )
     except Exception as e:
-        log_exception_with_context(
-            exc=e,
-            endpoint="/v1/product/{product_id}/image",
-            message=f"S3 upload failed for key: {s3_key}",
-            event="s3_upload_failed",
-            status_code=400,
-            extra_data={
-                'product_id': product_id,
-                's3_key': s3_key,
-                'filename': file.filename
-            }
-        )
+        logger.error(f"S3 upload failed: {str(e)}", exc_info=True)
         raise ValidationError("Failed to upload image to storage")
     
     # 6. Save image record with S3 metadata to database
@@ -300,18 +288,7 @@ async def delete_image(
             }}
         )
     except Exception as e:
-        log_exception_with_context(
-            exc=e,
-            endpoint="/v1/product/{product_id}/image/{image_id}",
-            message=f"S3 delete failed for key: {s3_key}",
-            event="s3_delete_failed",
-            status_code=400,
-            extra_data={
-                'product_id': product_id,
-                'image_id': image_id,
-                's3_key': s3_key
-            }
-        )
+        logger.error(f"S3 delete failed: {str(e)}", exc_info=True)
         raise ValidationError("Failed to delete image from storage")
     
     # 5. Delete from database
