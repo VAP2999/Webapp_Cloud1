@@ -5,11 +5,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from app.database.connection import get_db
 from app.models.product import Product
-from app.models.image import Image  # ADD THIS IMPORT
+from app.models.image import Image
 from app.models.user import User
 from app.schemas.product_schemas import ProductCreate, ProductUpdate, ProductResponse
 from app.auth import get_current_user
-from app.services.s3_service import s3_service  # ADD THIS IMPORT
+from app.services.s3_service import s3_service
 from app.exceptions import (
     handle_route_exceptions,
     safe_db_execute,
@@ -19,12 +19,14 @@ from app.exceptions import (
     check_unique_constraint,
     ConflictError,
     NotFoundError,
-    AuthorizationError
+    AuthorizationError,
+    ValidationError,
+    log_exception_with_context
 )
 from datetime import datetime, timezone
-import logging  # ADD THIS IMPORT
+import logging
 
-logger = logging.getLogger(__name__)  # ADD THIS LINE
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/product", tags=["products"])
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ProductResponse)
@@ -64,6 +66,15 @@ async def create_product(
         if "duplicate key" in str(e).lower() or isinstance(e.__cause__, IntegrityError):
             raise ConflictError("Product with this SKU already exists")
         raise
+    
+    logger.info(
+        f"Product created successfully: {db_product.id}",
+        extra={'extra_fields': {
+            'event': 'product_created',
+            'product_id': db_product.id,
+            'user_id': current_user.id
+        }}
+    )
     
     return db_product
 
@@ -125,6 +136,15 @@ async def update_product_put(
     product.date_last_updated = datetime.now(timezone.utc)
     
     await safe_db_commit(db)
+    
+    logger.info(
+        f"Product updated successfully: {product_id}",
+        extra={'extra_fields': {
+            'event': 'product_updated',
+            'product_id': product_id,
+            'user_id': current_user.id
+        }}
+    )
 
 @router.patch("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 @handle_route_exceptions
@@ -145,7 +165,6 @@ async def update_product_patch(
     ]
     
     if all(field is None for field in update_fields):
-        from app.exceptions import ValidationError
         raise ValidationError("At least one field must be provided for patch update")
     
     # Get product
@@ -183,6 +202,15 @@ async def update_product_patch(
     product.date_last_updated = datetime.now(timezone.utc)
     
     await safe_db_commit(db)
+    
+    logger.info(
+        f"Product patched successfully: {product_id}",
+        extra={'extra_fields': {
+            'event': 'product_patched',
+            'product_id': product_id,
+            'user_id': current_user.id
+        }}
+    )
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 @handle_route_exceptions
@@ -202,6 +230,15 @@ async def delete_product(
     1. Test environment (S3 disabled): Only deletes from database
     2. Production (S3 enabled): Deletes from both S3 and database
     """
+    
+    logger.info(
+        f"Product deletion started: {product_id}",
+        extra={'extra_fields': {
+            'event': 'product_delete_start',
+            'product_id': product_id,
+            'user_id': current_user.id
+        }}
+    )
     
     # Get product
     result = await safe_db_execute(
@@ -224,7 +261,14 @@ async def delete_product(
     
     # Delete images from S3 (only if S3 is enabled and images exist)
     if images and s3_service.enabled:
-        logger.info(f"Deleting {len(images)} images from S3 for product {product_id}")
+        logger.info(
+            f"Deleting {len(images)} images from S3 for product {product_id}",
+            extra={'extra_fields': {
+                'event': 's3_batch_delete_start',
+                'product_id': product_id,
+                'image_count': len(images)
+            }}
+        )
         
         for image in images:
             # Extract S3 key from s3_bucket_path
@@ -235,14 +279,34 @@ async def delete_product(
                 logger.info(f"Deleted S3 object: {s3_key}")
             except Exception as e:
                 # Log error but continue - don't fail the entire deletion
-                logger.warning(f"Failed to delete S3 object {s3_key}: {str(e)}")
+                logger.warning(
+                    f"Failed to delete S3 object {s3_key}: {str(e)}",
+                    extra={'extra_fields': {
+                        'event': 's3_delete_warning',
+                        's3_key': s3_key,
+                        'error': str(e)
+                    }}
+                )
     
     elif images and not s3_service.enabled:
         # S3 disabled (test mode) - just log and continue
-        logger.info(f"S3 disabled - skipping deletion of {len(images)} images for product {product_id}")
+        logger.info(
+            f"S3 disabled - skipping deletion of {len(images)} images for product {product_id}",
+            extra={'extra_fields': {
+                'event': 's3_disabled',
+                'product_id': product_id,
+                'image_count': len(images)
+            }}
+        )
     
     # Delete product from database (cascade will delete image records)
     await safe_db_execute(db, db.delete, product)
     await safe_db_commit(db)
     
-    logger.info(f"Successfully deleted product {product_id}")
+    logger.info(
+        f"Product deleted successfully: {product_id}",
+        extra={'extra_fields': {
+            'event': 'product_delete_success',
+            'product_id': product_id
+        }}
+    )

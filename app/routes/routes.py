@@ -1,6 +1,3 @@
-
-
-
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +5,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 from app.models.health_check import HealthCheck
 from app.database.connection import get_db
+import logging
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 COMMON_HEADERS = {
@@ -21,6 +20,14 @@ COMMON_HEADERS = {
 @router.get("/healthz/", status_code=200)
 async def health_check(request: Request, db: AsyncSession = Depends(get_db)):
     """Health check endpoint - inserts record and returns status"""
+    
+    logger.info(
+        "Health check request received",
+        extra={'extra_fields': {
+            'event': 'health_check_start',
+            'endpoint': '/healthz'
+        }}
+    )
 
     if request.query_params:
         return Response(content="", status_code=400, headers=COMMON_HEADERS)
@@ -43,9 +50,33 @@ async def health_check(request: Request, db: AsyncSession = Depends(get_db)):
         # Force a flush to ensure it's written
         await db.flush()
         
+        logger.info(
+            "Health check successful",
+            extra={'extra_fields': {
+                'event': 'health_check_success',
+                'endpoint': '/healthz'
+            }}
+        )
+        
         return Response(content="", status_code=200, headers=COMMON_HEADERS)
         
     except (DBAPIError, OperationalError, Exception) as e:
+        # Log the database connectivity failure with full context
+        logger.error(
+            "Database connectivity check failed",
+            extra={'extra_fields': {
+                'status_code': 503,
+                'event': 'health_check_db_unavailable',
+                'endpoint': '/healthz',
+                'error': str(e),
+                'exception': {
+                    'type': type(e).__name__,
+                    'message': str(e)
+                }
+            }},
+            exc_info=True
+        )
+        
         try:
             await db.rollback()
         except Exception:
@@ -60,12 +91,3 @@ async def health_check(request: Request, db: AsyncSession = Depends(get_db)):
 async def method_not_allowed(request: Request):
     """Return 405 for non-GET methods"""
     return Response(content="", status_code=405, headers=COMMON_HEADERS)
-
-
-# #Catch-all route for any /* paths
-# @router.api_route("/{path:path}",methods=["GET","POST","PUT","PATCH","DELETE"])
-# async def healthz_bad_request(path: str):
-#     """Return 404 for any /healthz/* paths"""
-#     return Response(content="",status_code=404,headers=COMMON_HEADERS)
-
-

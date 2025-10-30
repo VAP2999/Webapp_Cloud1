@@ -17,7 +17,8 @@ from app.exceptions import (
     check_resource_ownership,
     NotFoundError,
     AuthorizationError,
-    ValidationError
+    ValidationError,
+    log_exception_with_context
 )
 import logging
 
@@ -54,6 +55,16 @@ async def upload_image(
     - Object metadata must be stored in the database
     """
     
+    logger.info(
+        f"Image upload started for product {product_id}",
+        extra={'extra_fields': {
+            'event': 'image_upload_start',
+            'product_id': product_id,
+            'user_id': current_user.id,
+            'filename': file.filename
+        }}
+    )
+    
     # 1. Verify product exists and user owns it
     result = await safe_db_execute(
         db,
@@ -86,9 +97,36 @@ async def upload_image(
     
     # 5. Upload to S3 and get metadata
     try:
+        logger.info(
+            f"Uploading to S3: {s3_key}",
+            extra={'extra_fields': {
+                'event': 's3_upload_start',
+                's3_key': s3_key,
+                'content_type': file.content_type,
+                'size': len(file_content)
+            }}
+        )
         s3_metadata = await s3_service.upload_image(file_content, s3_key, file.content_type)
+        logger.info(
+            f"S3 upload successful: {s3_key}",
+            extra={'extra_fields': {
+                'event': 's3_upload_success',
+                's3_key': s3_key
+            }}
+        )
     except Exception as e:
-        logger.error(f"S3 upload failed: {str(e)}")
+        log_exception_with_context(
+            exc=e,
+            endpoint="/v1/product/{product_id}/image",
+            message=f"S3 upload failed for key: {s3_key}",
+            event="s3_upload_failed",
+            status_code=400,
+            extra_data={
+                'product_id': product_id,
+                's3_key': s3_key,
+                'filename': file.filename
+            }
+        )
         raise ValidationError("Failed to upload image to storage")
     
     # 6. Save image record with S3 metadata to database
@@ -108,12 +146,28 @@ async def upload_image(
     try:
         await safe_db_commit(db)
         await db.refresh(db_image)
+        logger.info(
+            f"Image uploaded successfully: {db_image.image_id}",
+            extra={'extra_fields': {
+                'event': 'image_upload_success',
+                'image_id': db_image.image_id,
+                'product_id': product_id
+            }}
+        )
     except Exception as e:
         # If database save fails, attempt to delete from S3
         try:
             await s3_service.delete_image(s3_key)
-        except Exception:
-            logger.error(f"Failed to cleanup S3 object after database error: {s3_key}")
+            logger.warning(f"Cleaned up S3 object after database error: {s3_key}")
+        except Exception as cleanup_error:
+            logger.error(
+                f"Failed to cleanup S3 object after database error: {s3_key}",
+                extra={'extra_fields': {
+                    'event': 's3_cleanup_failed',
+                    's3_key': s3_key,
+                    'error': str(cleanup_error)
+                }}
+            )
         raise
     
     return db_image
@@ -194,6 +248,16 @@ async def delete_image(
     Only the product owner can delete images.
     """
     
+    logger.info(
+        f"Image deletion started: product {product_id}, image {image_id}",
+        extra={'extra_fields': {
+            'event': 'image_delete_start',
+            'product_id': product_id,
+            'image_id': image_id,
+            'user_id': current_user.id
+        }}
+    )
+    
     # 1. Verify product exists and user owns it
     result = await safe_db_execute(
         db,
@@ -220,11 +284,45 @@ async def delete_image(
     
     # 4. Delete from S3 first
     try:
+        logger.info(
+            f"Deleting from S3: {s3_key}",
+            extra={'extra_fields': {
+                'event': 's3_delete_start',
+                's3_key': s3_key
+            }}
+        )
         await s3_service.delete_image(s3_key)
+        logger.info(
+            f"S3 deletion successful: {s3_key}",
+            extra={'extra_fields': {
+                'event': 's3_delete_success',
+                's3_key': s3_key
+            }}
+        )
     except Exception as e:
-        logger.error(f"S3 delete failed: {str(e)}")
+        log_exception_with_context(
+            exc=e,
+            endpoint="/v1/product/{product_id}/image/{image_id}",
+            message=f"S3 delete failed for key: {s3_key}",
+            event="s3_delete_failed",
+            status_code=400,
+            extra_data={
+                'product_id': product_id,
+                'image_id': image_id,
+                's3_key': s3_key
+            }
+        )
         raise ValidationError("Failed to delete image from storage")
     
     # 5. Delete from database
     await safe_db_execute(db, db.delete, image)
     await safe_db_commit(db)
+    
+    logger.info(
+        f"Image deleted successfully: {image_id}",
+        extra={'extra_fields': {
+            'event': 'image_delete_success',
+            'image_id': image_id,
+            'product_id': product_id
+        }}
+    )

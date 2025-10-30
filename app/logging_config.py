@@ -6,7 +6,7 @@ from datetime import datetime
 from app.config import LOG_LEVEL, LOG_FILE
 
 class JsonFormatter(logging.Formatter):
-    """Custom formatter to logs in JSON format"""
+    """Custom formatter for logs in JSON format"""
     
     def format(self, record):
         log_data = {
@@ -14,16 +14,24 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
-            "module": record.module,
-            "function": record.funcName,
-            "line": record.lineno
+            "location": {
+                "file": record.filename,
+                "function": record.funcName,
+                "line": record.lineno
+            },
+            "filename": record.filename
         }
         
-        # Add exception info if present
+        # Add exception info with traceback if present
         if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
+            exc_type, exc_value, exc_traceback = record.exc_info
+            log_data["exception"] = {
+                "type": exc_type.__name__,
+                "message": str(exc_value),
+                "traceback": self.formatException(record.exc_info)
+            }
         
-        # Add extra fields if present
+        # Add extra fields if present (from structured logging)
         if hasattr(record, 'extra_fields'):
             log_data.update(record.extra_fields)
         

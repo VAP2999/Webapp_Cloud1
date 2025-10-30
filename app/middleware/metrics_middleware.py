@@ -19,7 +19,15 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         
         # Log incoming request with client info
         client_host = request.client.host if request.client else "unknown"
-        logger.info(f"Incoming request: {method} {path} from {client_host}")
+        logger.info(
+            f"Incoming request: {method} {path} from {client_host}",
+            extra={'extra_fields': {
+                'event': 'request_received',
+                'method': method,
+                'path': path,
+                'client_host': client_host
+            }}
+        )
         
         try:
             # Process request
@@ -28,20 +36,20 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             # Calculate duration in milliseconds
             duration_ms = (time.time() - start_time) * 1000
             
-            # Create log message
-            log_message = (
-                f"Request completed: {method} {path} - "
-                f"Status: {response.status_code} - "
-                f"Duration: {duration_ms:.2f}ms"
-            )
-            
-            # Log with appropriate level based on status code
-            if response.status_code >= 500:
-                logger.error(log_message)
-            elif response.status_code >= 400:
-                logger.warning(log_message)
-            else:
-                logger.info(log_message)
+            # Only log successful/non-error requests
+            if response.status_code < 400:
+                logger.info(
+                    f"Request completed: {method} {path} - "
+                    f"Status: {response.status_code} - "
+                    f"Duration: {duration_ms:.2f}ms",
+                    extra={'extra_fields': {
+                        'event': 'request_completed',
+                        'method': method,
+                        'path': path,
+                        'status_code': response.status_code,
+                        'duration_ms': duration_ms
+                    }}
+                )
             
             # Send metrics (count and timing)
             metrics_service.increment_api_call(path, method)
@@ -53,12 +61,16 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             # Calculate duration even on error
             duration_ms = (time.time() - start_time) * 1000
             
-            # Log error with full stack trace
-            logger.error(
-                f"Request failed: {method} {path} - "
-                f"Error: {str(e)} - "
-                f"Duration: {duration_ms:.2f}ms",
-                exc_info=True  # This includes the stack trace
+            # Don't log the full error here - it's already logged by route decorator
+            # Just log that request failed and record metrics
+            logger.info(
+                f"Request failed: {method} {path} - Duration: {duration_ms:.2f}ms",
+                extra={'extra_fields': {
+                    'event': 'request_failed',
+                    'method': method,
+                    'path': path,
+                    'duration_ms': duration_ms
+                }}
             )
             
             # Still send metrics for failed requests

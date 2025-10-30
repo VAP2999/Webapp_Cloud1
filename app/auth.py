@@ -1,76 +1,68 @@
-import bcrypt
-from typing import Optional
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.models.user import User
+from sqlalchemy.exc import SQLAlchemyError, OperationalError
+import bcrypt
+import secrets
 from app.database.connection import get_db
-from app.exceptions import (
-    handle_database_exceptions, 
-    DatabaseConnectionError,
-    AuthenticationError
-)
+from app.models.user import User
+import logging
 
+logger = logging.getLogger(__name__)
 security = HTTPBasic()
 
 def hash_password(password: str) -> str:
-    """Hash a password using BCrypt with salt"""
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
-    return hashed.decode('utf-8')
+    """Hash a password using bcrypt"""
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against its hash"""
+    """Verify a password against a hash"""
     return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
-
-@handle_database_exceptions
-async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
-    """Get user by email with proper exception handling"""
-    result = await db.execute(select(User).where(User.email == email))
-    return result.scalar_one_or_none()
-
-@handle_database_exceptions
-async def authenticate_user(db: AsyncSession, email: str, password: str) -> Optional[User]:
-    """Authenticate user with email and password"""
-    user = await get_user_by_email(db, email)
-    if not user:
-        return None
-    if not verify_password(password, user.password):
-        return None
-    return user
 
 async def get_current_user(
     credentials: HTTPBasicCredentials = Depends(security),
     db: AsyncSession = Depends(get_db)
 ) -> User:
     """
-    Get current authenticated user with proper exception prioritization.
-    Database connection errors take priority over authentication errors.
+    Authenticate user with HTTP Basic Auth.
+    Returns User object if authentication successful.
+    Raises HTTPException(401) if authentication fails.
+    Raises HTTPException(503) if database unavailable.
     """
     try:
-        user = await authenticate_user(db, credentials.username, credentials.password)
-        if not user:
-            raise AuthenticationError("Invalid authentication credentials")
+        # Query user from database
+        result = await db.execute(
+            select(User).where(User.email == credentials.username)
+        )
+        user = result.scalar_one_or_none()
+        
+        # Check if user exists and password is correct
+        if user is None or not verify_password(credentials.password, user.password):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid credentials",
+                headers={"WWW-Authenticate": "Basic"},
+            )
+        
         return user
-    except DatabaseConnectionError:
-    
-        from fastapi import HTTPException, status
+        
+    except HTTPException:
+        # Re-raise HTTP exceptions (like 401) as-is
+        raise
+        
+    except (SQLAlchemyError, OperationalError) as e:
+        # Database errors return 503 - this maintains backward compatibility
+        logger.error(f"Database error during authentication: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service temporarily unavailable"
         )
-    except AuthenticationError: 
-        from fastapi import HTTPException, status
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Basic"}
-        )
+        
     except Exception as e:
-
-        from fastapi import HTTPException, status
+        # Unexpected errors - log and return 500
+        logger.error(f"Unexpected error during authentication: {str(e)}", exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Service temporarily unavailable"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error"
         )
