@@ -17,7 +17,7 @@ engine = create_async_engine(
     connect_args={
         "timeout": 5,  # 5 second connection timeout
         "command_timeout": 5,  # 5 second command timeout
-        "ssl": "require",
+        
     }
 )
 
