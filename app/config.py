@@ -57,8 +57,9 @@ else:
             f"DB_USER={db_user}, DB_NAME={db_name}, DB_HOST={db_host}. "
             "All must be set in environment or .env file."
         )
-    
-    DATABASE_URL = f'postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}'
+    # Add SSL for remote databases (RDS), not localhost
+    ssl_param = "" if db_host in ["localhost", "127.0.0.1"] else "?ssl=require"
+    DATABASE_URL = f'postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}{ssl_param}'
     print(f"PRODUCTION MODE: Using {db_name} at {db_host}")
 
 # Application settings
