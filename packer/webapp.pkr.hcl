@@ -200,8 +200,8 @@ build {
       "DB_HOST=${var.db_host}",
       "APP_PORT=${var.app_port}",
       "S3_BUCKET_NAME=${var.s3_bucket_name}",
-      "SNS_TOPIC_ARN=${var.sns_topic_arn}",       # NEW
-      "AWS_REGION=${var.aws_region_runtime}" 
+      "SNS_TOPIC_ARN=${var.sns_topic_arn}", # NEW
+      "AWS_REGION=${var.aws_region_runtime}"
     ]
     inline = [
       "chmod +x /tmp/packer_setup.sh",
