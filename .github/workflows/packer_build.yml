@@ -246,7 +246,7 @@ jobs:
       - name: Get Launch Template ID
         run: |
           LAUNCH_TEMPLATE_ID=$(aws ec2 describe-launch-templates \
-            --filters "Name=launch-template-name,Values=csye6225-webapp-lt" \
+            --filters "Name=launch-template-name,Values=csye6225_asg" \
             --query 'LaunchTemplates[0].LaunchTemplateId' \
             --output text)
           
