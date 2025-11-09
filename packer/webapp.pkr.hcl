@@ -100,6 +100,19 @@ variable "s3_bucket_name" {
   default     = ""
 }
 
+# NEW: SNS Configuration for Assignment 9
+variable "sns_topic_arn" {
+  type        = string
+  description = "SNS Topic ARN for email verification"
+  default     = ""
+}
+
+variable "aws_region_runtime" {
+  type        = string
+  description = "AWS Region for runtime configuration"
+  default     = "us-east-1"
+}
+
 # Local variables
 locals {
   timestamp = regex_replace(timestamp(), "[- TZ:]", "")
@@ -186,7 +199,9 @@ build {
       "DB_NAME=${var.db_name}",
       "DB_HOST=${var.db_host}",
       "APP_PORT=${var.app_port}",
-      "S3_BUCKET_NAME=${var.s3_bucket_name}" # NEW for Assignment 6
+      "S3_BUCKET_NAME=${var.s3_bucket_name}",
+      "SNS_TOPIC_ARN=${var.sns_topic_arn}",       # NEW
+      "AWS_REGION=${var.aws_region_runtime}" 
     ]
     inline = [
       "chmod +x /tmp/packer_setup.sh",

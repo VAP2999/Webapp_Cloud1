@@ -108,6 +108,8 @@ class UserResponse(BaseModel):
     last_name: str
     account_created: datetime
     account_updated: datetime
+    email_verified: Optional[str] = 'false'  # NEW FIELD - Optional for backward compatibility
+    
     
     class Config:
         from_attributes = True

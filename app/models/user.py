@@ -16,6 +16,11 @@ class User(Base):
     account_created=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc))
     account_updated=Column(DateTime(timezone=True),nullable=False,default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc))
     
+    # NEW FIELDS for Assignment 9 - Email Verification
+    email_verified=Column(String(10),nullable=True,default='false')  # Store as string 'true'/'false'
+    verification_token=Column(String(36),nullable=True)  # UUID format
+    verification_token_expiry=Column(DateTime(timezone=True),nullable=True)
+
     products = relationship("Product", back_populates="owner")
 
     @staticmethod

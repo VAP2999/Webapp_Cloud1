@@ -83,3 +83,12 @@ STATSD_PREFIX = os.getenv("STATSD_PREFIX", "webapp")
 # Logging Configuration
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 LOG_FILE = os.getenv("LOG_FILE", "/var/log/webapp/app.log")
+
+
+# NEW: SNS Configuration for Assignment 9
+AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
+SNS_TOPIC_ARN = os.getenv("SNS_TOPIC_ARN", "")
+
+print(f"📧 SNS Configuration:")
+print(f"   AWS_REGION: {AWS_REGION}")
+print(f"   SNS_TOPIC_ARN: {'SET' if SNS_TOPIC_ARN else 'NOT SET'}")

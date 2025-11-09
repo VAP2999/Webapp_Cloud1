@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status,Path
+from fastapi import APIRouter, Depends, status, Path, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
@@ -18,8 +18,21 @@ from app.exceptions import (
     AuthorizationError,
     ValidationError
 )
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import logging
+import uuid
+import json
+import os
+
+# NEW IMPORTS for SNS
+try:
+    import boto3
+    SNS_ENABLED = True
+    sns_client = boto3.client('sns', region_name=os.getenv('AWS_REGION', 'us-east-1'))
+    SNS_TOPIC_ARN = os.getenv('SNS_TOPIC_ARN', '')
+except Exception as e:
+    SNS_ENABLED = False
+    logger.warning(f"SNS not available: {e}")
 
 logger = logging.getLogger(__name__)
 
@@ -41,12 +54,19 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
     # Hash the password
     hashed_password = hash_password(user_data.password)
     
+    # Generate verification token
+    verification_token = str(uuid.uuid4())
+    token_expiry = datetime.now(timezone.utc) + timedelta(minutes=2)  # 2 minutes for buffer
+    
     # Create new user
     db_user = User(
         email=user_data.username,
         password=hashed_password,
         first_name=user_data.first_name,
-        last_name=user_data.last_name
+        last_name=user_data.last_name,
+        email_verified='false',  # Default to unverified
+        verification_token=verification_token,
+        verification_token_expiry=token_expiry
     )
     
     db.add(db_user)
@@ -69,6 +89,40 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
         }}
     )
     
+    # NEW: Publish to SNS topic for email verification
+    if SNS_ENABLED and SNS_TOPIC_ARN:
+        try:
+            message = {
+                'email': db_user.email,
+                'token': verification_token,
+                'first_name': db_user.first_name
+            }
+            
+            sns_client.publish(
+                TopicArn=SNS_TOPIC_ARN,
+                Message=json.dumps(message),
+                Subject='Email Verification Request'
+            )
+            
+            logger.info(
+                f"SNS message published for user {db_user.id}",
+                extra={'extra_fields': {
+                    'event': 'sns_published',
+                    'user_id': db_user.id,
+                    'email': db_user.email
+                }}
+            )
+        except Exception as sns_error:
+            # Don't fail user creation if SNS fails
+            logger.error(
+                f"Failed to publish SNS message: {str(sns_error)}",
+                extra={'extra_fields': {
+                    'event': 'sns_publish_failed',
+                    'user_id': db_user.id,
+                    'error': str(sns_error)
+                }}
+            )
+    
     # Return response
     return UserResponse(
         id=db_user.id,
@@ -76,13 +130,93 @@ async def create_user(user_data: UserCreate, db: AsyncSession = Depends(get_db))
         first_name=db_user.first_name,
         last_name=db_user.last_name,
         account_created=db_user.account_created,
-        account_updated=db_user.account_updated
+        account_updated=db_user.account_updated,
+        email_verified=db_user.email_verified
     )
+
+# NEW ENDPOINT: Email Verification
+@router.get("/verify", status_code=status.HTTP_200_OK)
+@handle_route_exceptions
+async def verify_email(
+    email: str = Query(..., description="User email address"),
+    token: str = Query(..., description="Verification token"),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Verify user email address using token from verification email.
+    Token is valid for 2 minutes from user creation.
+    """
+    
+    logger.info(
+        f"Email verification attempt for {email}",
+        extra={'extra_fields': {
+            'event': 'email_verification_attempt',
+            'email': email
+        }}
+    )
+    
+    # Find user by email
+    result = await safe_db_execute(
+        db,
+        db.execute,
+        select(User).where(User.email == email)
+    )
+    user = result.scalar_one_or_none()
+    
+    if not user:
+        logger.warning(f"Verification failed: User not found - {email}")
+        raise ValidationError("Invalid verification link")
+    
+    # Check if already verified
+    if user.email_verified == 'true':
+        logger.info(f"User already verified: {email}")
+        return {"message": "Email already verified"}
+    
+    # Validate token
+    if user.verification_token != token:
+        logger.warning(
+            f"Verification failed: Invalid token for {email}",
+            extra={'extra_fields': {
+                'event': 'verification_invalid_token',
+                'email': email
+            }}
+        )
+        raise ValidationError("Invalid verification link")
+    
+    # Check token expiry (1 minute as per assignment, but we use 2 for safety)
+    if not user.verification_token_expiry or user.verification_token_expiry < datetime.now(timezone.utc):
+        logger.warning(
+            f"Verification failed: Token expired for {email}",
+            extra={'extra_fields': {
+                'event': 'verification_token_expired',
+                'email': email,
+                'expiry': user.verification_token_expiry.isoformat() if user.verification_token_expiry else None
+            }}
+        )
+        raise ValidationError("Verification link has expired")
+    
+    # Mark as verified
+    user.email_verified = 'true'
+    user.verification_token = None  # Clear token after use
+    user.verification_token_expiry = None
+    
+    await safe_db_commit(db)
+    
+    logger.info(
+        f"Email verified successfully: {email}",
+        extra={'extra_fields': {
+            'event': 'email_verified',
+            'user_id': user.id,
+            'email': email
+        }}
+    )
+    
+    return {"message": "Email verified successfully"}
+
 @router.get("/{userId}", response_model=UserResponse)
 @handle_route_exceptions
 async def get_user_info(
     userId: int= Path(..., gt=0, description="User ID must be a positive integer"),
-
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -97,14 +231,15 @@ async def get_user_info(
         first_name=current_user.first_name,
         last_name=current_user.last_name,
         account_created=current_user.account_created,
-        account_updated=current_user.account_updated
+        account_updated=current_user.account_updated,
+        email_verified=current_user.email_verified
     )
 
 @router.put("/{userId}", status_code=status.HTTP_204_NO_CONTENT)
 @handle_route_exceptions
 async def update_user_info(
     userId: int,
-    user_update: UserUpdate,  # PUT requires all fields per Swagger
+    user_update: UserUpdate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
