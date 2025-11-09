@@ -261,7 +261,7 @@ jobs:
       # DYNAMIC: Get Auto Scaling Group name (or just use hardcoded name)
       - name: Set ASG Name
         run: |
-          ASG_NAME="csye6225-webapp-asg"
+          ASG_NAME="csye6225-asg"
           echo "ASG_NAME=$ASG_NAME" >> $GITHUB_ENV
           echo "Using Auto Scaling Group: $ASG_NAME"
 
