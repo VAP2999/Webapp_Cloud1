@@ -17,6 +17,8 @@ echo "DB_NAME: ${DB_NAME}"
 echo "DB_HOST: ${DB_HOST}"
 echo "APP_PORT: ${APP_PORT}"
 echo "S3_BUCKET_NAME: ${S3_BUCKET_NAME:-NOT SET}"
+echo "SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-NOT SET}"  # NEW
+echo "AWS_REGION: ${AWS_REGION:-NOT SET}"  # NEW
 echo "DB_PASSWORD: [REDACTED - Length: ${#DB_PASSWORD}]"
 
 # Validate required environment variables
@@ -100,6 +102,10 @@ APP_PORT=${APP_PORT}
 # S3 Configuration
 S3_ENABLED=true
 S3_BUCKET_NAME=${S3_BUCKET_NAME}
+
+# SNS Configuration (NEW for Assignment 9)
+AWS_REGION=${AWS_REGION}
+SNS_TOPIC_ARN=${SNS_TOPIC_ARN}
 EOF
 
 # DEBUG: Verify .env file

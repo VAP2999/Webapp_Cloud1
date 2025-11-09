@@ -108,6 +108,6 @@ class UserResponse(BaseModel):
     last_name: str
     account_created: datetime
     account_updated: datetime
-    
+   
     class Config:
         from_attributes = True

@@ -214,21 +214,125 @@ jobs:
           PKR_VAR_db_host: ${{ secrets.DB_HOST }}
           PKR_VAR_app_port: "3000"
           PKR_VAR_s3_bucket_name: ${{ secrets.S3_BUCKET_NAME }}  # NEW
+          PKR_VAR_sns_topic_arn: ${{ secrets.SNS_TOPIC_ARN }}  # NEW
+          PKR_VAR_aws_region_runtime: ${{ env.AWS_REGION }} 
         run: packer build .
 
+      # After building AMI...
       - name: Save AMI ID
         working-directory: ${{ env.PACKER_DIR }}
         run: |
           if [ -f manifest.json ]; then
             AMI_ID=$(jq -r '.builds[-1].artifact_id' manifest.json | cut -d ":" -f2)
             echo "AMI_ID=$AMI_ID" >> $GITHUB_ENV
-            echo "✓ AMI created: $AMI_ID"
+            echo "AMI created: $AMI_ID"
           fi
 
-      - name: Upload manifest
-        if: success()
-        uses: actions/upload-artifact@v4
+      # ========== NEW: DEMO DEPLOYMENT ==========
+      
+      - name: Configure AWS Credentials for DEMO Account
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          name: packer-manifest
-          path: ${{ env.PACKER_DIR }}/manifest.json
-          retention-days: 30
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEMO }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEMO }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify DEMO AWS Credentials
+        run: |
+          aws sts get-caller-identity
+          echo "Switched to DEMO account credentials"
+
+      # DYNAMIC: Get Launch Template ID by name
+      - name: Get Launch Template ID
+        run: |
+          LAUNCH_TEMPLATE_ID=$(aws ec2 describe-launch-templates \
+            --filters "Name=launch-template-name,Values=csye6225-webapp-lt" \
+            --query 'LaunchTemplates[0].LaunchTemplateId' \
+            --output text)
+          
+          if [ "$LAUNCH_TEMPLATE_ID" = "None" ] || [ -z "$LAUNCH_TEMPLATE_ID" ]; then
+            echo "Launch Template not found!"
+            exit 1
+          fi
+          
+          echo "LAUNCH_TEMPLATE_ID=$LAUNCH_TEMPLATE_ID" >> $GITHUB_ENV
+          echo "Found Launch Template: $LAUNCH_TEMPLATE_ID"
+
+      # DYNAMIC: Get Auto Scaling Group name (or just use hardcoded name)
+      - name: Set ASG Name
+        run: |
+          ASG_NAME="csye6225-webapp-asg"
+          echo "ASG_NAME=$ASG_NAME" >> $GITHUB_ENV
+          echo "Using Auto Scaling Group: $ASG_NAME"
+
+      - name: Create New Launch Template Version
+        run: |
+          echo "Creating new launch template version with AMI: ${{ env.AMI_ID }}"
+          
+          NEW_VERSION=$(aws ec2 create-launch-template-version \
+            --launch-template-id ${{ env.LAUNCH_TEMPLATE_ID }} \
+            --source-version '$Latest' \
+            --launch-template-data "ImageId=${{ env.AMI_ID }}" \
+            --query 'LaunchTemplateVersion.VersionNumber' \
+            --output text)
+          
+          echo "LAUNCH_TEMPLATE_VERSION=$NEW_VERSION" >> $GITHUB_ENV
+          echo "Created launch template version: $NEW_VERSION"
+
+      - name: Update Auto Scaling Group to Use Latest Launch Template
+        run: |
+          aws autoscaling update-auto-scaling-group \
+            --auto-scaling-group-name ${{ env.ASG_NAME }} \
+            --launch-template LaunchTemplateId=${{ env.LAUNCH_TEMPLATE_ID }},Version='$Latest'
+          
+          echo "Auto Scaling Group updated to use latest launch template"
+
+      - name: Start Instance Refresh
+        run: |
+          echo "Starting instance refresh for ASG: ${{ env.ASG_NAME }}"
+          
+          REFRESH_ID=$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name ${{ env.ASG_NAME }} \
+            --preferences MinHealthyPercentage=90,InstanceWarmup=300 \
+            --query 'InstanceRefreshId' \
+            --output text)
+          
+          echo "REFRESH_ID=$REFRESH_ID" >> $GITHUB_ENV
+          echo "Instance refresh started: $REFRESH_ID"
+
+      - name: Wait for Instance Refresh to Complete
+        run: |
+          echo "Waiting for instance refresh ${{ env.REFRESH_ID }} to complete..."
+          
+          ATTEMPTS=0
+          MAX_ATTEMPTS=60
+          
+          while [ $ATTEMPTS -lt $MAX_ATTEMPTS ]; do
+            STATUS=$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name ${{ env.ASG_NAME }} \
+              --instance-refresh-ids ${{ env.REFRESH_ID }} \
+              --query 'InstanceRefreshes[0].Status' \
+              --output text)
+            
+            PERCENTAGE=$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name ${{ env.ASG_NAME }} \
+              --instance-refresh-ids ${{ env.REFRESH_ID }} \
+              --query 'InstanceRefreshes[0].PercentageComplete' \
+              --output text)
+            
+            echo "[$ATTEMPTS/$MAX_ATTEMPTS] Status: $STATUS | Progress: ${PERCENTAGE}%"
+            
+            if [ "$STATUS" = "Successful" ]; then
+              echo "Instance refresh completed successfully!"
+              exit 0
+            elif [ "$STATUS" = "Failed" ] || [ "$STATUS" = "Cancelled" ]; then
+              echo "Instance refresh failed with status: $STATUS"
+              exit 1
+            fi
+            
+            ATTEMPTS=$((ATTEMPTS + 1))
+            sleep 30
+          done
+          
+          echo "Timeout: Instance refresh did not complete"
+          exit 1
