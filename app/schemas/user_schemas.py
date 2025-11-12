@@ -108,6 +108,7 @@ class UserResponse(BaseModel):
     last_name: str
     account_created: datetime
     account_updated: datetime
+    email_verified: str  # ⭐ ADD THIS - returns 'true' or 'false'
    
     class Config:
         from_attributes = True

@@ -154,3 +154,5 @@ packer/packer_cache/
 # IDE - VSCode
 .vscode/
 *.code-workspace
+
+reset_db.py
