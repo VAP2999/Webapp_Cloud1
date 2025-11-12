@@ -169,6 +169,37 @@ def created_user(api_client, base_url, valid_user_data) -> Dict[str, Any]:
         'password': valid_user_data['password']  # Add password for auth
     })
     
+    # ⭐ NEW: Auto-verify user in test environment
+    try:
+        if DB_PASSWORD:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER,
+                password=DB_PASSWORD
+            )
+        else:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER
+            )
+        
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE users SET email_verified = 'true', verification_token = NULL, verification_token_expiry = NULL WHERE email = %s",
+            (user_info['username'],)
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        logger.info(f"✅ Auto-verified test user: {user_info['username']}")
+    except Exception as e:
+        logger.warning(f"⚠️ Could not auto-verify user (tests may fail): {e}")
+    
     yield user_info
 
 @pytest.fixture
@@ -188,6 +219,37 @@ def another_user(api_client, base_url) -> Dict[str, Any]:
     user_info.update({
         'password': user_data['password']
     })
+    
+    # ⭐ NEW: Auto-verify this user too
+    try:
+        if DB_PASSWORD:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER,
+                password=DB_PASSWORD
+            )
+        else:
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                database=DB_NAME,
+                user=DB_USER
+            )
+        
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE users SET email_verified = 'true', verification_token = NULL, verification_token_expiry = NULL WHERE email = %s",
+            (user_info['username'],)
+        )
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        logger.info(f"✅ Auto-verified test user: {user_info['username']}")
+    except Exception as e:
+        logger.warning(f"⚠️ Could not auto-verify user: {e}")
     
     return user_info
 
@@ -255,8 +317,10 @@ def assert_json_structure(data, expected_keys, optional_keys=None):
 
 def assert_user_response_structure(data):
     """Assert user response has correct structure"""
-    required_keys = ['id', 'username', 'first_name', 'last_name', 'account_created', 'account_updated']
-    forbidden_keys = ['password']  # Should never be in response
+    # ⭐ UPDATED: Added 'email_verified' to required keys
+    required_keys = ['id', 'username', 'first_name', 'last_name', 
+                     'account_created', 'account_updated', 'email_verified']
+    forbidden_keys = ['password', 'verification_token', 'verification_token_expiry']  # Should never be in response
     
     assert_json_structure(data, required_keys)
     
