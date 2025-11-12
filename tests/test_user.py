@@ -7,7 +7,12 @@ from conftest import (
     get_invalid_emails,
     get_invalid_passwords, 
     get_invalid_names,
-    get_boundary_test_cases
+    get_boundary_test_cases,
+    DB_HOST,
+    DB_PORT,
+    DB_USER,
+    DB_PASSWORD,
+    DB_NAME
 )
 
 
@@ -581,6 +586,36 @@ class TestUserAPI:
         create_data = create_response.json()
         assert "password" not in create_data
         assert "SecurityTest123!" not in str(create_data)
+        
+        # NEW: Auto-verify the newly created user for testing
+        import psycopg2
+        try:
+            if DB_PASSWORD:
+                conn = psycopg2.connect(
+                    host=DB_HOST,
+                    port=DB_PORT,
+                    database=DB_NAME,
+                    user=DB_USER,
+                    password=DB_PASSWORD
+                )
+            else:
+                conn = psycopg2.connect(
+                    host=DB_HOST,
+                    port=DB_PORT,
+                    database=DB_NAME,
+                    user=DB_USER
+                )
+            
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE users SET email_verified = 'true', verification_token = NULL, verification_token_expiry = NULL WHERE email = %s",
+                (user_data["username"],)
+            )
+            conn.commit()
+            cursor.close()
+            conn.close()
+        except Exception as e:
+            print(f"Could not auto-verify user: {e}")
         
         # Test user retrieval response
         user_id = create_data["id"]
