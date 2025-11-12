@@ -566,7 +566,7 @@ class TestUserAPI:
         assert response.status_code == 200
         performance_monitor.assert_under_threshold("user_retrieval", 3.0)
 
-    # ===== SECURITY TESTS =====
+   
 
     @pytest.mark.user
     @pytest.mark.security
