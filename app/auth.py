@@ -25,9 +25,10 @@ async def get_current_user(
     db: AsyncSession = Depends(get_db)
 ) -> User:
     """
-    Authenticate user with HTTP Basic Auth.
-    Returns User object if authentication successful.
+    Authenticate user with HTTP Basic Auth and verify email.
+    Returns User object if authentication successful AND email verified.
     Raises HTTPException(401) if authentication fails.
+    Raises HTTPException(403) if email not verified.
     Raises HTTPException(503) if database unavailable.
     """
     try:
@@ -52,6 +53,34 @@ async def get_current_user(
                 detail="Invalid credentials",
                 headers={"WWW-Authenticate": "Basic"},
             )
+        
+        # ⭐ NEW: Check email verification status
+        if user.email_verified != 'true':
+            logger.warning(
+                f"Unverified user attempted access: {user.email}",
+                extra={'extra_fields': {
+                    'event': 'unverified_user_access_attempt',
+                    'user_id': user.id,
+                    'email': user.email,
+                    'status_code': 403
+                }}
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Email verification required. Please verify your email address to access this resource.",
+                headers={"WWW-Authenticate": "Basic"},
+            )
+        
+        # User is authenticated AND verified
+        logger.info(
+            f"User authenticated and verified successfully: {user.id}",
+            extra={'extra_fields': {
+                'event': 'user_authenticated',
+                'user_id': user.id,
+                'email': user.email,
+                'email_verified': user.email_verified
+            }}
+        )
         
         return user
         
