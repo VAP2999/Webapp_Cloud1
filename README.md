@@ -21,7 +21,7 @@ A production-ready RESTful API built with FastAPI that handles user accounts, pr
 ## Previous Milestones
 
 **Assignment 5:**
-- Custom AMI creation with Packer
+- Custom AMI creation with 
 - Pre-configured deployments
 - Multi-account support
 - Dynamic infrastructure
