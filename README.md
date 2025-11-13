@@ -1,214 +1,243 @@
 # Cloud Native Web Application
 
-**Name:** Vanshi Patel  
-**Student ID:** 002057295  
-**Course:** Network Structures & Cloud Computing  
-**University:** Northeastern University
+**Vanshi Patel** • Student ID: 002057295  
+CSYE 6225 - Network Structures & Cloud Computing • Northeastern University
 
-## What This Is
+## What This Does
 
-A production-ready RESTful API built with FastAPI that handles user accounts, product management, and image uploads. The application runs on AWS infrastructure with RDS for database, S3 for image storage, and includes comprehensive testing, CI/CD automation, and automated deployment.
+A production-ready REST API built with FastAPI that handles user accounts, product management, and email verification. Runs on AWS with auto-scaling, load balancing, and serverless email delivery.
 
-## What's New in Assignment 7
+## Latest Updates (Assignment 9)
 
-- **Cloud-Native Storage**: AWS S3 integration for product images
-- **Managed Database**: RDS PostgreSQL (no more local database!)
-- **Image Management API**: Upload, retrieve, and delete product images
-- **IAM-Based Security**: EC2 uses IAM roles for S3 access (no hardcoded keys)
-- **Multi-User Support**: UUID-based S3 keys prevent file conflicts
-- **Database Configuration**: User data script passes RDS credentials to app
+**Email Verification System:**
+- New users get verification emails via SendGrid
+- Lambda function processes SNS notifications
+- DynamoDB prevents duplicate emails
+- Verification links expire in 1 minute
 
-## Previous Milestones
+**Security & Encryption:**
+- KMS encryption for everything (RDS, S3, Secrets Manager, SNS, DynamoDB)
+- 90-day automatic key rotation
+- Database passwords stored in Secrets Manager
+- HTTPS with third-party SSL certificate (demo environment)
 
-**Assignment 5:**
-- Custom AMI creation with 
-- Pre-configured deployments
-- Multi-account support
-- Dynamic infrastructure
+**Infrastructure:**
+- Auto Scaling Group (3-5 instances based on CPU)
+- Application Load Balancer with HTTPS
+- CloudWatch monitoring and logging
+- Multi-account deployment (DEV and DEMO)
 
-**Assignment 4:**
-- Automated server setup with shell scripts
-- Systemd service integration
-- Secure credential management
+## Tech Stack
 
-**Assignment 3:**
-- Comprehensive integration tests
-- GitHub Actions CI/CD pipeline
-- Branch protection rules
+**Backend:** FastAPI, SQLAlchemy, BCrypt  
+**Database:** RDS PostgreSQL (encrypted)  
+**Storage:** S3 (encrypted, private buckets)  
+**Serverless:** Lambda + SNS + DynamoDB  
+**Email:** SendGrid API  
+**Infrastructure:** Terraform, Packer, GitHub Actions  
+**Monitoring:** CloudWatch Logs & Metrics
 
-**Assignment 2:**
-- Product management API
-- Authentication and authorization
-- Owner-based permissions
+## Quick Start
 
-**Assignment 1:**
-- User management API
-- Health check endpoint
-- PostgreSQL integration
+### Local Development
 
-## Technology Stack
+```bash
+# Setup
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 
-- **FastAPI** - Modern Python web framework
-- **PostgreSQL (RDS)** - Managed cloud database
-- **AWS S3** - Image storage
-- **SQLAlchemy** - Async ORM
-- **BCrypt** - Password hashing
-- **Boto3** - AWS SDK for Python
-- **Pytest** - Testing framework
-- **GitHub Actions** - CI/CD automation
-- **Packer** - AMI creation
-- **systemd** - Service management
+# Start local PostgreSQL
+brew services start postgresql@17
+createdb test_webapp_db
 
-## Quick Start (Local Development)
-
-
-
-### Setup
-```bash1. Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate2. Install dependencies
-pip install -r requirements.txt3. Start PostgreSQL
-brew services start postgresql@174. Create test database
-createdb test_webapp_db5. Set environment
-export TESTING=true
-export S3_ENABLED=false  # Disable S3 for local testing6. Run the app
+# Run app
+export TESTING=true S3_ENABLED=false
 uvicorn app.main:app --reload
 
-The API runs at `http://localhost:8000`
-
-### Run Tests
-```bashIn a new terminal (with server running)
+# Test
 pytest tests/ -v
+```
 
-## Cloud Deployment (Assignment 6)
+### Cloud Deployment
 
-The application now runs completely in the cloud with managed services.
+Infrastructure is managed with Terraform across two AWS accounts:
 
-### What's Included in the AMI
+**DEV:** HTTP-only, for development and testing  
+**DEMO:** HTTPS-only, production-like with SSL certificate
 
-- Python virtual environment with all dependencies
-- Application code in `/opt/csye6225/webapp/`
-- systemd service (`webapp.service`) for auto-start
-- Dedicated system user (`csye6225`) for security
-- All permissions and configurations set
-- **No local PostgreSQL** - uses RDS instead
+```bash
+# Deploy infrastructure
+cd tf-aws-infra
+terraform workspace select dev
+terraform apply
 
-### Infrastructure Components
-
-- **EC2 Instance**: Runs the FastAPI application
-- **RDS PostgreSQL**: Managed database in private subnet
-- **S3 Bucket**: Private bucket for image storage
-- **IAM Roles**: EC2 instance has S3 access via IAM role
-- **Security Groups**: Database only accessible from application
-
-### Deploy with Terraform
-```bashTerraform automatically uses the latest AMI
-terraform applyThe instance boots with:
-- RDS credentials configured
-- S3 bucket name set
-- Application running on port 3000Test the health check:
-curl http://<instance-ip>:3000/healthz
-
-### How It Works
-
-1. **User Data Script**: Terraform passes RDS hostname, credentials, and S3 bucket name to EC2
-2. **Environment File**: Script writes `.env` file with all configuration
-3. **Application Startup**: systemd starts the app with proper environment
-4. **S3 Access**: EC2 instance uses IAM role (no hardcoded credentials!)
+# Deploy Lambda functions
+cd serverless
+git push origin main  # CI/CD handles deployment
+```
 
 ## API Endpoints
 
-### Health Check
-```bashGET /healthz
-Returns 200 when healthy
-Returns 503 if RDS database is down
-
 ### User Management
-```bashCreate user
+```bash
+# Create user (triggers verification email)
 POST /v1/user
 {
-"username": "user@example.com",
-"password": "SecurePass123!",
-"first_name": "John",
-"last_name": "Doe"
-}Get user info (requires authentication)
+  "username": "user@example.com",
+  "password": "SecurePass123!",
+  "first_name": "John",
+  "last_name": "Doe"
+}
+
+# Verify email (from link in email)
+GET /v1/user/verify?email=user@example.com&token=<UUID>
+
+# Get user info (requires verified email)
 GET /v1/user/{id}
-Authorization: Basic base64(username:password)Update user (requires authentication)
-PUT /v1/user/{id}
+Authorization: Basic <base64-encoded-credentials>
+```
 
 ### Product Management
-```bashCreate product (requires authentication)
+```bash
+# Create product
 POST /v1/product
-{
-"name": "Product Name",
-"description": "Description",
-"sku": "SKU-123",
-"manufacturer": "Company",
-"quantity": 10
-}Get product (public)
-GET /v1/product/{id}Update product (owner only)
-PUT /v1/product/{id}
-PATCH /v1/product/{id}Delete product (owner only)
-DELETE /v1/product/{id}
-Note: Deletes all associated images from S3!
+Authorization: Basic <credentials>
 
-### Image Management (NEW in Assignment 6)
-```bashUpload image to product (owner only)
+# Get product (public)
+GET /v1/product/{id}
+
+# Update product (owner only)
+PUT /v1/product/{id}
+PATCH /v1/product/{id}
+
+# Delete product (owner only)
+DELETE /v1/product/{id}
+```
+
+### Image Management
+```bash
+# Upload image (owner only, max 5MB)
 POST /v1/product/{product_id}/image
 Content-Type: multipart/form-data
-Authorization: Basic base64(username:password)
-Body: file uploadGet image metadata (public)
-GET /v1/product/{product_id}/image/{image_id}List all images for a product (public)
-GET /v1/product/{product_id}/imageDelete image (owner only)
+Authorization: Basic <credentials>
+
+# Get image metadata
+GET /v1/product/{product_id}/image/{image_id}
+
+# Delete image (owner only)
 DELETE /v1/product/{product_id}/image/{image_id}
-Note: Removes from both S3 and database
+```
 
-**Supported Image Formats**: JPEG, JPG, PNG, GIF, BMP, WEBP  
-**Max File Size**: 5MB
+**Supported formats:** JPEG, PNG, GIF, BMP, WEBP
 
-## How Image Storage Works
+## How Email Verification Works
 
-### S3 Key Structure
-Images are stored in S3 with UUID-based keys to prevent conflicts:s3://bucket-uuid/user_{user_id}/product_{product_id}/{uuid}_{filename}
+1. User creates account → API publishes to SNS
+2. Lambda receives notification → Checks DynamoDB for duplicates
+3. Lambda retrieves SendGrid key from Secrets Manager
+4. Sends verification email with time-limited token
+5. User clicks link → API validates token and activates account
 
-Example:s3://a3f5b2c1-4d5e-6f7g-8h9i-0j1k2l3m4n5o/
-user_42/
-product_7/
-3c8d9e1a-2b3c-4d5e-6f7g-8h9i0j1k2l3m_laptop.jpg
+Token expires in 1 minute for security.
 
-### Metadata Stored in Database
-- Image ID
-- Product ID
-- Original filename
-- S3 bucket path
-- Content type
-- File size
-- ETag (MD5 hash from S3)
-- Upload timestamp
-- Last modified timestamp
+## Infrastructure Highlights
 
-### Security Features
-- ✅ Private S3 bucket (no public access)
-- ✅ IAM role-based access (no hardcoded keys)
-- ✅ UUID-based keys (prevents overwrites)
-- ✅ Owner-only upload/delete (authorization checks)
-- ✅ Server-side encryption (AES256)
+**Auto Scaling:**
+- Scale up when CPU > 8%
+- Scale down when CPU < 6%
+- Health checks via Load Balancer
 
+**Security:**
+- All data encrypted at rest (KMS)
+- Secrets in Secrets Manager (not code)
+- HTTPS-only in production
+- Private subnets for database
 
+**Monitoring:**
+- CloudWatch Logs for application and Lambda
+- Custom metrics via StatsD
+- Auto Scaling alarms
 
 ## CI/CD Pipeline
 
-GitHub Actions automatically runs on every pull request:
+**Webapp Repository:**
+1. PR triggers tests and validation
+2. PR merge builds AMI in DEV
+3. AMI shared with DEMO
+4. Auto Scaling Group performs rolling update
 
-1. Start PostgreSQL service (for tests)
-2. Install dependencies
-3. Configure test database
-4. Start FastAPI application (S3 disabled)
-5. Run integration tests
-6. Build application artifact
-7. Build custom AMI with Packer
-8. Share AMI with DEMO account
+**Serverless Repository:**
+1. Push to main builds Lambda package
+2. Deploys to DEV account
+3. Deploys to DEMO account
+4. Verifies both deployments
 
-The main branch is protected - PRs must pass all checks before merging.
+No manual deployment steps required!
 
 ## Project Structure
+
+```
+webapp/
+├── app/
+│   ├── main.py              # FastAPI app
+│   ├── models/              # Database models
+│   ├── routes/              # API endpoints
+│   └── core/                # Config & auth
+├── tests/                   # Integration tests
+├── packer/                  # AMI build configs
+│   ├── webapp.pkr.hcl
+│   ├── packer_setup.sh
+│   ├── webapp.service
+│   └── cloudwatch-config.json
+└── .github/workflows/       # CI/CD pipelines
+
+tf-aws-infra/
+├── *.tf                     # Terraform configs
+├── user_data.sh             # EC2 startup script
+└── dev_final.tfvars         # Environment variables
+
+serverless/
+├── src/
+│   └── lambda_function.py   # Email sender
+├── requirements.txt
+└── .github/workflows/       # Lambda CI/CD
+```
+
+## Environment Variables
+
+**Application:**
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` - RDS connection
+- `DB_PASSWORD` - Retrieved from Secrets Manager
+- `S3_BUCKET_NAME` - Image storage bucket
+- `SNS_TOPIC_ARN` - User verification notifications
+- `AWS_REGION` - AWS region
+
+**Lambda:**
+- `SENDGRID_API_KEY_SECRET` - Secrets Manager secret name
+- `DYNAMODB_TABLE_NAME` - Email tracking table
+- `DOMAIN_NAME` - For verification links
+- `USE_HTTPS` - Protocol for URLs
+
+## Health Check
+
+```bash
+curl https://demo.vanshipatel.me/healthz
+```
+
+Returns `200 OK` when healthy, `503 Service Unavailable` if database is down.
+
+## Assignment Evolution
+
+**A1:** User API + Health checks  
+**A2:** Product API + Authentication  
+**A3:** Integration tests + CI/CD  
+**A4:** Shell scripts + systemd  
+**A5:** Custom AMI + Packer  
+**A6:** RDS + S3 + IAM roles  
+**A7:** CloudWatch monitoring  
+**A8:** Load Balancer + Auto Scaling  
+**A9:** Serverless email + KMS encryption
+
+---
+
+Built with ☕ and lots of AWS documentation
